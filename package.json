@@ -1,0 +1,22 @@
+{
+  "name": "worktree-atlas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local console for discovering git worktrees, understanding branch relationships and safely cleaning up or delivering them.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dukegod/worktree-atlas.git"
+  },
+  "homepage": "https://dukegod.github.io/worktree-atlas/",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "demo": "node scripts/demo.mjs",
+    "start:demo": "node scripts/start-demo.mjs"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}
