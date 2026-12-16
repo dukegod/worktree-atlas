@@ -799,7 +799,7 @@ img { max-width: 100%; display: block; }
   background: radial-gradient(ellipse, rgba(91, 157, 255, 0.24), transparent 70%);
   pointer-events: none;
 }
-.cta > * { position: relative; }
+.cta > :not(.cta-glow) { position: relative; }
 .cta p { color: var(--text-dim); margin: 0 auto 0; max-width: 480px; }
 
 /* ---------- footer ---------- */
