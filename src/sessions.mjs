@@ -320,7 +320,7 @@ async function loadCodexSessions(codexHome) {
       subagentCount: 0,
       subagentNickname: cleanTitle(payload.agent_nickname),
       subagentPath: cleanTitle(spawn?.agent_path || payload.agent_path),
-      parentSessionId: spawn?.parent_thread_id || null,
+      parentSessionId: spawn?.parent_thread_id || cleanPath(payload.parent_thread_id) || null,
       linkedCodexId: null,
       orcaSessionId: null,
     };
@@ -564,14 +564,17 @@ export async function attachSessions(repos, sessions) {
   for (const repo of repos) {
     repo.sessions = [];
     repo.orphanSessions = [];
+    repo.subagentSessions = [];
     repo.subagentCount = 0;
     repo.sessionCount = 0;
     for (const worktree of repo.worktrees) {
       worktree.sessions = [];
+      worktree.subagentSessions = [];
       worktree.subagentCount = 0;
     }
     for (const branch of repo.branches) {
       branch.sessions = [];
+      branch.subagentSessions = [];
     }
   }
 
@@ -650,7 +653,11 @@ export async function attachSessions(repos, sessions) {
     delete session.altCwd;
 
     if (session.subagent) {
-      if (worktree) worktree.subagentCount += 1;
+      if (worktree) {
+        worktree.subagentCount += 1;
+        worktree.subagentSessions.push(session);
+      }
+      repo.subagentSessions.push(session);
       repo.subagentCount += 1;
       continue;
     }
@@ -667,9 +674,11 @@ export async function attachSessions(repos, sessions) {
   for (const repo of repos) {
     repo.sessions = sortSessions(repo.sessions);
     repo.orphanSessions = sortSessions(repo.orphanSessions);
+    repo.subagentSessions = sortSessions(repo.subagentSessions);
     repo.sessionCount = repo.sessions.length;
     for (const worktree of repo.worktrees) {
       worktree.sessions = sortSessions(worktree.sessions);
+      worktree.subagentSessions = sortSessions(worktree.subagentSessions);
     }
     for (const branch of repo.branches) {
       const worktree =
@@ -679,6 +688,9 @@ export async function attachSessions(repos, sessions) {
       branch.sessions = worktree
         ? [...worktree.sessions]
         : repo.orphanSessions.filter((session) => session.branch === branch.name);
+      branch.subagentSessions = worktree
+        ? [...worktree.subagentSessions]
+        : repo.subagentSessions.filter((session) => session.branch === branch.name);
     }
   }
 

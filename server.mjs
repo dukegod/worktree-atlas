@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadStore, saveStore, defaultStore } from './src/store.mjs';
 import { discoverRepos, scanRepo } from './src/scanner.mjs';
@@ -369,6 +370,35 @@ async function handleApi(req, res, pathname) {
     });
 
     sendJson(res, response.httpStatus, { ...response.result, state: statePayload() });
+    return;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/open-session') {
+    const body = await readJson(req);
+    const threadId = typeof body.threadId === 'string' ? body.threadId.trim() : '';
+    const childThreadId =
+      typeof body.childThreadId === 'string' ? body.childThreadId.trim() : '';
+    const validId = (id) => /^[A-Za-z0-9._-]{4,128}$/.test(id);
+    if (!validId(threadId) || (childThreadId && !validId(childThreadId))) {
+      throw Object.assign(new Error('无效的会话 ID'), { status: 400 });
+    }
+    const openUrl = (url) =>
+      new Promise((resolve, reject) => {
+        const command = process.platform === 'darwin' ? 'open' : 'xdg-open';
+        execFile(command, [url], { timeout: 5000 }, (error) =>
+          error ? reject(error) : resolve(),
+        );
+      });
+    try {
+      await openUrl(`codex://threads/${encodeURIComponent(threadId)}`);
+      if (childThreadId) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        await openUrl(`codex://threads/${encodeURIComponent(childThreadId)}`);
+      }
+      sendJson(res, 200, { ok: true, opened: childThreadId ? 2 : 1 });
+    } catch (error) {
+      sendJson(res, 500, { ok: false, error: `无法打开 agent 应用：${error.message}` });
+    }
     return;
   }
 
