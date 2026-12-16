@@ -87,3 +87,16 @@ test('ignores non-repository directories and submodule-like nested repos', async
     cleanupDir(root);
   }
 });
+
+test('keeps scanning when a directory contains a bogus .git folder', async () => {
+  const { root, repoDir } = makeRepo();
+  try {
+    fs.mkdirSync(path.join(root, '.git', 'ai'), { recursive: true });
+    const store = defaultStore();
+    const { repos } = await scanRoot(root, store);
+    assert.equal(repos.length, 1);
+    assert.equal(repos[0].mainPath, repoDir);
+  } finally {
+    cleanupDir(root);
+  }
+});

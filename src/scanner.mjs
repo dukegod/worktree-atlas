@@ -92,10 +92,19 @@ async function findGitDirs(roots, { maxDepth = 6 } = {}) {
       if (visited++ > MAX_DIRS) return found;
 
       if (await pathExists(path.join(dir, '.git'))) {
-        found.push(dir);
-        // No need to descend into a repository; nested worktrees are read via
-        // `git worktree list` and submodules are intentionally ignored.
-        continue;
+        // A `.git` entry is not enough to call this a repository: some tools
+        // create plain `.git` folders (e.g. `~/.git/ai`), or a broken repo
+        // can be left behind. Only stop descending when git agrees it is a
+        // repository, otherwise keep walking into subdirectories.
+        const probe = await runGit(['-C', dir, 'rev-parse', '--git-common-dir'], {
+          timeout: 5000,
+        });
+        if (probe.ok && probe.stdout.trim()) {
+          found.push(dir);
+          // No need to descend into a repository; nested worktrees are read via
+          // `git worktree list` and submodules are intentionally ignored.
+          continue;
+        }
       }
       if (depth >= maxDepth) continue;
 
