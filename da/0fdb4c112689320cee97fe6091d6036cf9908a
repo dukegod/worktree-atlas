@@ -1,0 +1,16 @@
+README.md
+  h_bcb883de5032c7 16-17,25,30-31,38,85,110,121,132,143,147
+README.zh-CN.md
+  h_bcb883de5032c7 16-17,25,30-31,38,85,110,121,132,143,147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "da0fdb4c112689320cee97fe6091d6036cf9908a",
+  "prompts": {},
+  "humans": {
+    "h_bcb883de5032c7": {
+      "author": "NBTD7530 <862554643@qq.com>"
+    }
+  }
+}
