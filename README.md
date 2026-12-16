@@ -59,7 +59,7 @@ npm run demo
 npm run start:demo
 ```
 
-The first visit triggers a scan. You can adjust scan roots and depth in "Scan settings" in the top-right corner. The default is the home directory; add other disks or directories as roots if your projects live elsewhere.
+The first visit triggers a scan. You can adjust scan roots and depth in "Scan settings" in the top-right corner. The default is the home directory; add other disks or directories as roots if your projects live elsewhere. Clicking "Add" with an empty input opens the native folder picker (macOS `osascript`, Linux `zenity` / `kdialog`, Windows PowerShell), and you can still paste an absolute path manually.
 
 Environment variables:
 
@@ -98,11 +98,12 @@ src/
   operations.mjs        guarded git operations (rebase/merge/cleanup/abort/fetch/delivery)
   sessions.mjs          reads Claude Code / Codex / Orca session metadata and links worktrees
   store.mjs             config and delivery record persistence (atomic writes)
+  picker.mjs            native folder picker integration for scan roots
 public/
   index.html            single-page app entry
   app.js                state, rendering, interactions, dialogs
   styles.css            visual design and responsive layout
-test/                   15 backend tests (repo discovery, session linking, squash detection, rebase/merge/cleanup/conflicts/delivery push)
+test/                   23 backend tests (repo discovery, session linking, squash detection, rebase/merge/cleanup/conflicts/delivery push, folder picker)
 scripts/demo.mjs        generates demo repositories, delivery records, and fake session data
 scripts/start-demo.mjs  starts the console with demo data and session directories
 ```
@@ -122,6 +123,7 @@ Relationship rules:
 | GET | `/api/state` | Current config, repository/branch/worktree/session state, scan progress, history; starts a background scan on first call |
 | POST | `/api/scan` | Triggers a rescan (non-blocking; poll progress via `/api/state`) |
 | POST | `/api/config` | Saves `roots` / `maxDepth` / `sessionSources` and rescans |
+| POST | `/api/pick-directory` | Opens the native folder picker and returns `{ canceled, path }`; only one picker can be open at a time |
 | POST | `/api/actions` | `rebase` / `merge` / `cleanup` / `abort` / `fetch` / `setBase` / `delivery.set` / `delivery.push` |
 | GET | `/api/health` | Health check |
 
@@ -206,7 +208,7 @@ npm run demo
 npm run start:demo
 ```
 
-首次打开时服务会触发扫描；扫描根目录、扫描深度可在右上角「扫描设置」中调整。默认扫描主目录，如果项目在其它磁盘或目录，把它们加入根目录即可。
+首次打开时服务会触发扫描；扫描根目录、扫描深度可在右上角「扫描设置」中调整。默认扫描主目录，如果项目在其它磁盘或目录，把它们加入根目录即可。输入框为空时点击「添加」会打开系统文件夹选择器（macOS 使用 `osascript`，Linux 使用 `zenity` / `kdialog`，Windows 使用 PowerShell），也支持直接粘贴绝对路径。
 
 环境变量：
 
@@ -245,11 +247,12 @@ src/
   operations.mjs        受保护的 git 操作（rebase/merge/cleanup/abort/fetch/delivery）
   sessions.mjs          读取 Claude Code / Codex / Orca 会话元数据并关联 worktree
   store.mjs             配置与交付记录持久化（原子写）
+  picker.mjs            系统原生文件夹选择器（扫描根目录）
 public/
   index.html            单页应用入口
   app.js                状态、渲染、交互、弹窗
   styles.css            视觉与响应式布局
-test/                   15 个后端测试（仓库发现、会话关联、squash 检测、rebase/merge/cleanup/冲突/交付推送）
+test/                   23 个后端测试（仓库发现、会话关联、squash 检测、rebase/merge/cleanup/冲突/交付推送、文件夹选择器）
 scripts/demo.mjs        生成演示仓库、交付记录与假会话数据
 scripts/start-demo.mjs  使用 demo 数据与会话目录启动控制台
 ```
@@ -269,6 +272,7 @@ scripts/start-demo.mjs  使用 demo 数据与会话目录启动控制台
 | GET | `/api/state` | 当前配置、项目/分支/worktree/会话状态、扫描进度、历史记录；首次会启动后台扫描 |
 | POST | `/api/scan` | 触发重新扫描（非阻塞，通过 `/api/state` 轮询进度） |
 | POST | `/api/config` | 保存 `roots` / `maxDepth` / `sessionSources` 并重新扫描 |
+| POST | `/api/pick-directory` | 打开系统原生文件夹选择器，返回 `{ canceled, path }`；同一时间只允许打开一个 |
 | POST | `/api/actions` | `rebase` / `merge` / `cleanup` / `abort` / `fetch` / `setBase` / `delivery.set` / `delivery.push` |
 | GET | `/api/health` | 健康检查 |
 

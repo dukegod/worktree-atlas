@@ -9,6 +9,7 @@ import { discoverRepos, scanRepo } from './src/scanner.mjs';
 import { performAction, ActionError } from './src/operations.mjs';
 import { mapLimit } from './src/git.mjs';
 import { loadSessions, attachSessions } from './src/sessions.mjs';
+import { pickDirectory } from './src/picker.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -30,6 +31,7 @@ const cache = {
 
 let scanChain = Promise.resolve();
 let pendingScans = 0;
+let pickerOpen = false;
 
 async function doScan({ rediscover = false } = {}) {
   try {
@@ -263,6 +265,22 @@ async function handleApi(req, res, pathname) {
     return;
   }
 
+  if (req.method === 'POST' && pathname === '/api/pick-directory') {
+    const body = await readJson(req);
+    if (pickerOpen) {
+      throw Object.assign(new Error('系统文件夹选择器已打开，请先完成选择或取消'), { status: 409 });
+    }
+    pickerOpen = true;
+    try {
+      const initialDir = typeof body.initialDir === 'string' ? body.initialDir.trim() : '';
+      const picked = await pickDirectory({ initialDir });
+      sendJson(res, 200, { ok: true, ...picked });
+    } finally {
+      pickerOpen = false;
+    }
+    return;
+  }
+
   if (req.method === 'POST' && pathname === '/api/scan') {
     const body = await readJson(req);
     if (Array.isArray(body.roots)) await applyRoots(body.roots);
@@ -378,8 +396,9 @@ async function applyRoots(roots) {
 }
 
 const server = http.createServer(async (req, res) => {
+  let url = null;
   try {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       await handleApi(req, res, url.pathname);
     } else if (req.method === 'GET' || req.method === 'HEAD') {
@@ -390,7 +409,7 @@ const server = http.createServer(async (req, res) => {
     }
   } catch (error) {
     const status = error?.status || 500;
-    if (url.pathname.startsWith('/api/')) {
+    if (url?.pathname?.startsWith('/api/')) {
       sendJson(res, status, { ok: false, error: error?.message || '服务器内部错误' });
     } else {
       res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });

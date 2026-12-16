@@ -1334,8 +1334,10 @@ function renderSettingsModal() {
             }
           </div>
           <div class="root-add">
-            <input id="add-root-input" type="text" placeholder="例如 /Users/you/code" value="${esc(m.addValue || '')}" />
-            <button class="btn btn-ghost" data-act="add-root">${icon('plus', 14)}<span>添加</span></button>
+            <input id="add-root-input" type="text" placeholder="输入绝对路径，或点击「添加」选择文件夹" value="${esc(m.addValue || '')}" ${m.picking ? 'disabled' : ''} />
+            <button class="btn btn-ghost" data-act="add-root" ${m.picking ? 'disabled' : ''}>
+              ${m.picking ? `<span class="spinner"></span><span>选择中…</span>` : `${icon('plus', 14)}<span>添加</span>`}
+            </button>
           </div>
         </div>
         <div class="settings-section">
@@ -1366,7 +1368,7 @@ function renderSettingsModal() {
       </div>
       <footer class="modal-foot">
         <button class="btn btn-ghost" data-act="close-modal" ${m.running ? 'disabled' : ''}>取消</button>
-        <button class="btn btn-primary" data-act="save-settings" ${m.running ? 'disabled' : ''}>${m.running ? '保存并扫描中…' : '保存并重新扫描'}</button>
+        <button class="btn btn-primary" data-act="save-settings" ${m.running || m.picking ? 'disabled' : ''}>${m.running ? '保存并扫描中…' : '保存并重新扫描'}</button>
       </footer>
     </div>`;
 }
@@ -1662,9 +1664,46 @@ function openSettings() {
     addValue: '',
     error: null,
     running: false,
+    picking: false,
   };
   S.modalForce = false;
   renderOverlays();
+}
+
+async function addRoot() {
+  const m = S.modal;
+  if (!m || m.type !== 'settings' || m.picking || m.running) return;
+  const input = document.getElementById('add-root-input');
+  const typed = (input?.value || m.addValue || '').trim();
+  if (typed) {
+    if (!typed.startsWith('/')) {
+      m.error = '请输入绝对路径';
+      renderOverlays();
+      return;
+    }
+    if (!m.roots.includes(typed)) m.roots.push(typed);
+    m.addValue = '';
+    m.error = null;
+    renderOverlays();
+    return;
+  }
+  const initialDir = m.roots.length ? m.roots[m.roots.length - 1] : '';
+  m.picking = true;
+  m.error = null;
+  renderOverlays();
+  try {
+    const result = await postJson('/api/pick-directory', { initialDir });
+    if (S.modal !== m) return;
+    if (result.path && !m.roots.includes(result.path)) {
+      m.roots.push(result.path);
+      m.addValue = '';
+    }
+  } catch (error) {
+    if (S.modal === m) m.error = error.message || '无法打开文件夹选择器';
+  } finally {
+    m.picking = false;
+    if (S.modal === m) renderOverlays();
+  }
 }
 
 function openDeliveryModal(branchName) {
@@ -2100,21 +2139,9 @@ document.addEventListener('click', (event) => {
     case 'confirm-modal':
       confirmModal();
       break;
-    case 'add-root': {
-      const input = document.getElementById('add-root-input');
-      const value = (input?.value || S.modal?.addValue || '').trim();
-      if (!value) break;
-      if (!value.startsWith('/')) {
-        S.modal.error = '请输入绝对路径';
-        renderOverlays();
-        break;
-      }
-      if (!S.modal.roots.includes(value)) S.modal.roots.push(value);
-      S.modal.addValue = '';
-      S.modal.error = null;
-      renderOverlays();
+    case 'add-root':
+      addRoot();
       break;
-    }
     case 'remove-root':
       if (S.modal?.type === 'settings') {
         S.modal.roots.splice(Number(el.dataset.index), 1);
@@ -2187,6 +2214,11 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target instanceof Element && event.target.id === 'add-root-input') {
+    event.preventDefault();
+    addRoot();
+    return;
+  }
   if (event.key !== 'Escape') return;
   if (S.modal) {
     if (!S.modal.running) {
