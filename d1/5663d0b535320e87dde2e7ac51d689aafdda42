@@ -1,0 +1,19 @@
+public/index.html
+  s_0c8041260d8062::t_08f15246fc2ace 6,8-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d15663d0b535320e87dde2e7ac51d689aafdda42",
+  "prompts": {},
+  "sessions": {
+    "s_0c8041260d8062": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01a277bd-411f-7b12-87b1-6abc5996dee1",
+        "model": "unknown"
+      },
+      "human_author": "NBTD7530 <862554643@qq.com>"
+    }
+  }
+}
