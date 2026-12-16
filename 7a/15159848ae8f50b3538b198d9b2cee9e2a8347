@@ -1,0 +1,16 @@
+src/scanner.mjs
+  h_34fe74660e5e94 95-107
+test/scanner.test.mjs
+  h_34fe74660e5e94 90-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7a15159848ae8f50b3538b198d9b2cee9e2a8347",
+  "prompts": {},
+  "humans": {
+    "h_34fe74660e5e94": {
+      "author": "王世桢 <wangshizhen.7530@jd.com>"
+    }
+  }
+}
