@@ -4,6 +4,7 @@ const ICON_PATHS = {
   folder:
     '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  pin: '<path d="M9 3h6M10 3v6l-4 4v2h12v-2l-4-4V3M12 15v6"/>',
   refresh:
     '<path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M3 21v-5h5"/>',
   history:
@@ -81,6 +82,7 @@ const S = {
     }
   })(),
   statFilter: null,
+  sidebarScroll: { 'project-list': 0, 'pinned-projects': 0 },
   sidebarCollapsed: (() => {
     try {
       return localStorage.getItem('atlas.sidebar') === 'collapsed';
@@ -93,6 +95,14 @@ const S = {
       return localStorage.getItem('atlas.repo');
     } catch {
       return null;
+    }
+  })(),
+  pinnedRepoIds: (() => {
+    try {
+      const ids = JSON.parse(localStorage.getItem('atlas.pinnedRepos'));
+      return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []);
+    } catch {
+      return new Set();
     }
   })(),
   drawer: null,
@@ -166,6 +176,7 @@ function applySidebarState() {
 }
 
 function toggleSidebar() {
+  if (!S.sidebarCollapsed) saveSidebarScroll();
   S.sidebarCollapsed = !S.sidebarCollapsed;
   try {
     localStorage.setItem('atlas.sidebar', S.sidebarCollapsed ? 'collapsed' : 'expanded');
@@ -173,6 +184,7 @@ function toggleSidebar() {
     /* ignore storage failures */
   }
   applySidebarState();
+  if (!S.sidebarCollapsed) restoreSidebarScroll();
 }
 
 function esc(value) {
@@ -527,8 +539,7 @@ function renderTopbar() {
   </header>`;
 }
 
-function renderProjectList() {
-  const repos = visibleRepos();
+function renderProjectLists(repos) {
   if (!repos.length) {
     const text = S.data?.scanning
       ? '正在扫描…'
@@ -537,6 +548,23 @@ function renderProjectList() {
         : '还没有发现 git 仓库';
     return `<div class="empty-list">${text}</div>`;
   }
+  const pinned = [];
+  const others = [];
+  for (const repo of repos) {
+    (S.pinnedRepoIds.has(repo.id) ? pinned : others).push(repo);
+  }
+  const pinnedList = pinned.length
+    ? `<div class="project-list pinned-projects" id="pinned-projects" role="group" aria-label="已固定的仓库">
+        ${renderProjectItems(pinned, true)}
+      </div>`
+    : '';
+  const list = others.length
+    ? `<div class="project-list" id="project-list">${renderProjectItems(others, false)}</div>`
+    : '';
+  return pinnedList + list;
+}
+
+function renderProjectItems(repos, pinned) {
   return repos
     .map((repo) => {
       const c = repo.counts || {};
@@ -552,15 +580,20 @@ function renderProjectList() {
       if (repo.sessionCount) meta.push(`<span>${repo.sessionCount} 会话</span>`);
       if (c.dirty) meta.push(`<span class="warn">${c.dirty} dirty</span>`);
       if (c.conflicts) meta.push(`<span class="err">${c.conflicts} 冲突</span>`);
-      return `<button class="project-item ${selected ? 'is-selected' : ''}" data-act="select-repo" data-id="${esc(repo.id)}" title="${esc(repo.mainPath)}">
-        <div class="project-top">
-          <span class="pdot pdot-${dot}"></span>
-          <span class="pname">${esc(repo.name)}</span>
-          ${c.active ? `<span class="pbadge">${c.active}</span>` : ''}
-        </div>
-        <div class="ppath">${esc(shortPath(repo.mainPath))}</div>
-        <div class="pmeta">${meta.join('')}</div>
-      </button>`;
+      return `<div class="project-row">
+        <button class="project-item ${selected ? 'is-selected' : ''}" data-act="select-repo" data-id="${esc(repo.id)}" aria-current="${selected}" title="${esc(repo.mainPath)}">
+          <span class="project-top">
+            <span class="pdot pdot-${dot}"></span>
+            <span class="pname">${esc(repo.name)}</span>
+            ${c.active ? `<span class="pbadge">${c.active}</span>` : ''}
+          </span>
+          <span class="ppath">${esc(shortPath(repo.mainPath))}</span>
+          <span class="pmeta">${meta.join('')}</span>
+        </button>
+        <button class="icon-btn project-pin" data-act="toggle-pin" data-id="${esc(repo.id)}"
+          aria-label="固定仓库 ${esc(repo.name)}" aria-pressed="${pinned}"
+          title="${pinned ? '取消固定' : '固定仓库'}">${icon('pin', 15)}</button>
+      </div>`;
     })
     .join('');
 }
@@ -576,7 +609,7 @@ function visibleRepos() {
 }
 
 function renderSidebar() {
-  const repos = S.data?.repos || [];
+  const repos = visibleRepos();
   const roots = S.data?.config?.roots || [];
   return `<aside class="sidebar">
     <div class="sidebar-head">
@@ -589,7 +622,7 @@ function renderSidebar() {
         <input id="search-input" type="text" placeholder="筛选项目或路径" autocomplete="off" spellcheck="false" value="${esc(S.search)}" />
       </div>
     </div>
-    <div class="project-list" id="project-list">${renderProjectList()}</div>
+    <div class="project-lists" id="project-lists">${renderProjectLists(repos)}</div>
     <div class="sidebar-foot">
       <div class="foot-label">${icon('folder', 13)}<span>扫描根目录</span></div>
       ${roots
@@ -2073,15 +2106,35 @@ function drawGraphLines() {
 
 /* ---------------- rendering entry ---------------- */
 
+function saveSidebarScroll() {
+  for (const id of Object.keys(S.sidebarScroll)) {
+    S.sidebarScroll[id] = document.getElementById(id)?.scrollTop || 0;
+  }
+}
+
+function restoreSidebarScroll() {
+  for (const [id, top] of Object.entries(S.sidebarScroll)) {
+    const list = document.getElementById(id);
+    if (list && top) list.scrollTop = top;
+  }
+}
+
+function replaceKeepingProjectScroll(container, html) {
+  // Hidden lists report zero offsets. Keep the snapshot taken when collapsing.
+  if (!S.sidebarCollapsed) saveSidebarScroll();
+  container.innerHTML = html;
+  if (!S.sidebarCollapsed) restoreSidebarScroll();
+}
+
 function renderAll() {
   const app = document.getElementById('app');
   if (!app) return;
-  app.innerHTML = `${renderTopbar()}
+  replaceKeepingProjectScroll(app, `${renderTopbar()}
     <div class="workspace ${S.sidebarCollapsed ? 'is-sidebar-collapsed' : ''}">
       ${renderSidebar()}
       ${renderMain()}
     </div>
-    <div id="overlays">${renderOverlaysInner()}</div>`;
+    <div id="overlays">${renderOverlaysInner()}</div>`);
   requestAnimationFrame(() => {
     drawGraphLines();
     layoutStats();
@@ -2089,10 +2142,23 @@ function renderAll() {
 }
 
 function updateProjectList() {
-  const list = document.getElementById('project-list');
-  if (list) list.innerHTML = renderProjectList();
+  const repos = visibleRepos();
+  const lists = document.getElementById('project-lists');
+  if (lists) lists.innerHTML = renderProjectLists(repos);
   const count = document.getElementById('project-count');
-  if (count) count.textContent = String(visibleRepos().length);
+  if (count) count.textContent = String(repos.length);
+}
+
+function toggleRepoPin(id) {
+  if (S.pinnedRepoIds.has(id)) S.pinnedRepoIds.delete(id);
+  else S.pinnedRepoIds.add(id);
+  try {
+    localStorage.setItem('atlas.pinnedRepos', JSON.stringify([...S.pinnedRepoIds]));
+  } catch {
+    /* Keep pins for this page if storage is unavailable. */
+  }
+  const lists = document.getElementById('project-lists');
+  replaceKeepingProjectScroll(lists, renderProjectLists(visibleRepos()));
 }
 
 function schedulePoll() {
@@ -2717,6 +2783,9 @@ document.addEventListener('click', (event) => {
       break;
     case 'select-repo':
       selectRepo(el.dataset.id);
+      break;
+    case 'toggle-pin':
+      toggleRepoPin(el.dataset.id);
       break;
     case 'open-drawer':
       openDrawer({

@@ -576,6 +576,13 @@ a:hover {
   color: var(--text-faint);
 }
 
+.project-lists {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .project-list {
   flex: 1;
   overflow-y: auto;
@@ -583,6 +590,39 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.pinned-projects:not(:only-child) {
+  flex: none;
+  max-height: 42%;
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.project-row {
+  position: relative;
+  flex: none;
+}
+
+.project-pin {
+  position: absolute;
+  right: 6px;
+  top: 7px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--text-faint);
+}
+
+.project-pin[aria-pressed="true"],
+.project-pin:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.project-pin[aria-pressed="false"] .ico {
+  transform: rotate(35deg);
 }
 
 .project-item {
@@ -612,6 +652,7 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding-right: 26px;
 }
 
 .pdot {
@@ -3367,8 +3408,25 @@ button.session-card {
     border-bottom: 1px solid var(--line);
   }
 
-  .project-list {
-    max-height: 150px;
+  .sidebar:has(.pinned-projects) {
+    max-height: 360px;
+  }
+
+  .project-lists {
+    flex: 0 1 auto;
+    height: 150px;
+  }
+
+  .pinned-projects:not(:only-child) .project-item {
+    padding-block: 5px;
+  }
+
+  .pinned-projects:not(:only-child) .project-pin {
+    top: 2px;
+  }
+
+  .pinned-projects:not(:only-child) .pmeta {
+    display: none;
   }
 
   .stat-row {
