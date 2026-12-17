@@ -101,6 +101,7 @@ const S = {
   search: '',
   filter: 'all',
   busy: null,
+  didPromptRoots: false,
   toast: null,
   toastTimer: null,
   pollTimer: null,
@@ -474,6 +475,10 @@ function toast(message, kind = 'info') {
 
 /* ---------------- topbar / sidebar ---------------- */
 
+function hasRoots() {
+  return (S.data?.config?.roots || []).length > 0;
+}
+
 function renderTopbar() {
   const scanning = S.busy === 'scan' || Boolean(S.data?.scanning);
   const themeLabel = themeToggleLabel();
@@ -481,6 +486,7 @@ function renderTopbar() {
   const repos = S.data?.repos || [];
   const worktrees = repos.reduce((sum, repo) => sum + (repo.counts?.worktrees || 0), 0);
   const progress = S.data?.progress;
+  const rootsConfigured = hasRoots();
   let status;
   if (scanning) {
     if (progress?.phase === 'discovering') status = '正在发现本机仓库…';
@@ -489,6 +495,8 @@ function renderTopbar() {
     else status = '正在扫描本机仓库…';
   } else if (!S.data) {
     status = '正在连接本地服务…';
+  } else if (!rootsConfigured) {
+    status = '尚未选择扫描目录';
   } else {
     status = `上次扫描 ${relTime(S.data.generatedAt) || '—'}`;
   }
@@ -512,8 +520,8 @@ function renderTopbar() {
       <button class="icon-btn" data-act="open-history" title="操作记录" ${S.data ? '' : 'disabled'}>${icon('history', 18)}</button>
       <button class="icon-btn" data-act="open-settings" title="扫描设置" ${S.data ? '' : 'disabled'}>${icon('settings', 18)}</button>
       <button class="btn btn-primary" data-act="scan" ${scanning ? 'disabled' : ''}>
-        ${icon('refresh', 15, scanning ? 'spin' : '')}
-        <span>${scanning ? '扫描中' : '重新扫描'}</span>
+        ${icon(rootsConfigured ? 'refresh' : 'folder', 15, scanning ? 'spin' : '')}
+        <span>${scanning ? '扫描中' : rootsConfigured ? '重新扫描' : '选择扫描目录'}</span>
       </button>
     </div>
   </header>`;
@@ -610,8 +618,8 @@ function renderMain() {
     }
     return `<main class="main"><div class="main-state">
       <div class="spinner big"></div>
-      <h2>正在发现本机仓库…</h2>
-      <p>首次扫描会遍历扫描根目录，自动跳过 node_modules、Library 等大目录。</p>
+      <h2>正在连接本地服务…</h2>
+      <p>连接成功后会加载已配置的扫描目录；如果没有缓存配置，会提示你选择要扫描的文件夹。</p>
     </div></main>`;
   }
 
@@ -655,19 +663,32 @@ function renderMain() {
 
 function renderEmpty() {
   const roots = S.data?.config?.roots || [];
+  if (!roots.length) {
+    return `<main class="main">
+      <div class="onboarding">
+        <div class="onboarding-art">${icon('folder', 30)}</div>
+        <h2>先选择要扫描的文件夹</h2>
+        <p>Worktree Atlas 启动时不会自动扫描主目录。请选择包含 git 仓库的文件夹作为扫描根目录，选择后即可开始扫描。</p>
+        <div class="onboarding-actions">
+          <button class="btn btn-primary" data-act="open-settings">${icon('folder', 14)}<span>选择扫描目录</span></button>
+        </div>
+        <div class="onboarding-tip">只扫描你选择的目录，自动跳过 node_modules、Library、dist 等大目录，也不进入子模块。</div>
+      </div>
+    </main>`;
+  }
   return `<main class="main">
     <div class="onboarding">
       <div class="onboarding-art">${icon('branch', 30)}</div>
       <h2>还没有发现 git 仓库</h2>
       <p>Worktree Atlas 会扫描配置的根目录，自动发现所有 git 仓库及其 worktrees，并按「主干 → 工作区/分支 → 交付」展示关系。</p>
       <div class="onboarding-roots">
-        ${roots.map((root) => `<span class="root-chip">${icon('folder', 13)}${esc(root)}</span>`).join('') || '<span class="muted">尚未配置扫描目录</span>'}
+        ${roots.map((root) => `<span class="root-chip">${icon('folder', 13)}${esc(root)}</span>`).join('')}
       </div>
       <div class="onboarding-actions">
         <button class="btn btn-ghost" data-act="open-settings">${icon('settings', 14)}<span>调整扫描目录</span></button>
         <button class="btn btn-primary" data-act="scan">${icon('refresh', 14)}<span>重新扫描</span></button>
       </div>
-      <div class="onboarding-tip">默认扫描主目录。如果项目在其他磁盘或更深的位置，把目录加入扫描根目录即可。</div>
+      <div class="onboarding-tip">扫描范围仅限已配置的根目录。如果项目在其他磁盘或更深的位置，把目录加入扫描根目录即可。</div>
     </div>
   </main>`;
 }
@@ -2101,6 +2122,10 @@ function schedulePoll() {
 
 async function doScan() {
   if (S.busy) return;
+  if (!hasRoots()) {
+    openSettings();
+    return;
+  }
   S.busy = 'scan';
   renderAll();
   try {
@@ -2516,6 +2541,11 @@ async function saveSettings() {
     renderOverlays();
     return;
   }
+  if (!roots.length) {
+    m.error = '请至少选择一个扫描根目录';
+    renderOverlays();
+    return;
+  }
   m.roots = roots;
   m.maxDepth = maxDepth;
   const sessionSources = { ...(m.sessionSources || {}) };
@@ -2637,6 +2667,10 @@ document.addEventListener('click', (event) => {
 
   switch (act) {
     case 'scan':
+      if (!hasRoots()) {
+        openSettings();
+        break;
+      }
       doScan();
       break;
     case 'toggle-stat-menu': {
@@ -2838,6 +2872,10 @@ async function boot() {
   }
   renderAll();
   schedulePoll();
+  if (S.data && !hasRoots() && !S.didPromptRoots) {
+    S.didPromptRoots = true;
+    openSettings();
+  }
 }
 
 renderAll();

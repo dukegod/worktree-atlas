@@ -1,12 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
 
 export function defaultStore() {
   return {
     version: 1,
     config: {
-      roots: [os.homedir()],
+      roots: [],
       maxDepth: 6,
       baseOverrides: {},
       sessionSources: {

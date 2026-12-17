@@ -2,7 +2,6 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadStore, saveStore, defaultStore } from './src/store.mjs';
@@ -260,7 +259,9 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/state') {
     if (!cache.data) {
       cache.data = { generatedAt: null, repos: [] };
-      if (pendingScans === 0) runScan({ rediscover: true }).catch(() => {});
+      if (pendingScans === 0 && store.config.roots.length > 0) {
+        runScan({ rediscover: true }).catch(() => {});
+      }
     }
     sendJson(res, 200, statePayload());
     return;
@@ -285,6 +286,9 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'POST' && pathname === '/api/scan') {
     const body = await readJson(req);
     if (Array.isArray(body.roots)) await applyRoots(body.roots);
+    if (store.config.roots.length === 0) {
+      throw Object.assign(new Error('请先选择扫描目录'), { status: 400 });
+    }
     if (pendingScans === 0) runScan({ rediscover: true }).catch(() => {});
     sendJson(res, 200, statePayload());
     return;
@@ -311,7 +315,7 @@ async function handleApi(req, res, pathname) {
       }
       await saveStore(STORE_FILE, store);
     }
-    runScan({ rediscover: true }).catch(() => {});
+    if (store.config.roots.length > 0) runScan({ rediscover: true }).catch(() => {});
     sendJson(res, 200, statePayload());
     return;
   }
@@ -451,5 +455,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`Worktree Atlas running at http://${HOST}:${PORT}`);
   console.log(`  data dir: ${DATA_DIR}`);
-  console.log(`  scan roots: ${store.config.roots.join(', ') || os.homedir()}`);
+  console.log(
+    `  scan roots: ${store.config.roots.join(', ') || '未配置（请在页面中选择要扫描的目录）'}`,
+  );
 });

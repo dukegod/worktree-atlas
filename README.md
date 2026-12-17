@@ -12,7 +12,7 @@ Built for parallel development with Codex, Claude Code, Orca, and other agents: 
 
 ## Features
 
-- **Auto-discovery**: scans configured root directories (the home directory by default) to find all git repositories and their worktrees; skips large directories such as `node_modules`, `Library`, and `dist`, and does not descend into submodules.
+- **Auto-discovery**: scans only the configured root directories (the home directory is no longer scanned by default; on first launch with no cached roots, the UI prompts you to choose folders) to find all git repositories and their worktrees; skips large directories such as `node_modules`, `Library`, and `dist`, and does not descend into submodules.
 - **View modes**: switch between List (branch table), Relationship (base branch → worktree/branch → delivery graph), Board (status columns: needs attention / active / delivery / merged / abandoned), and Sessions (unassigned sessions). The switcher is placed in the panel header; the selected view is persisted, and the content panel fills the remaining viewport height.
 - **Header & stats**: repository statistics sit beside the title (title area max 300px). Click a stats card to filter the content below (click again to clear); cards that no longer fit in one row collapse into a "More +N" dropdown. Warning/settings/refresh icons show custom hover tooltips. Repository settings (gear icon) displays basic repository info and remotes and hosts the base-branch selector; refresh-remote is an icon-only button. The project sidebar can be collapsed, and the UI supports a persisted dark/light theme toggle.
 - **Relationship view**: shows relationships in three columns — base branch → worktree/branch → delivery — with one connector per worktree/branch.
@@ -53,7 +53,7 @@ Built for parallel development with Codex, Claude Code, Orca, and other agents: 
 Requires Node.js 22.5+ (uses built-in `node:sqlite` to read Orca sessions, built-in `fetch`, and ESM). No dependencies to install.
 
 ```bash
-# 1. Scan your home directory directly
+# 1. Start the console (the first launch asks you to choose scan folders)
 npm start
 # Open http://127.0.0.1:4317
 
@@ -62,7 +62,7 @@ npm run demo
 npm run start:demo
 ```
 
-The first visit triggers a scan. You can adjust scan roots and depth in "Scan settings" in the top-right corner. The default is the home directory; add other disks or directories as roots if your projects live elsewhere. Clicking "Add" with an empty input opens the native folder picker (macOS `osascript`, Linux `zenity` / `kdialog`, Windows PowerShell), and you can still paste an absolute path manually.
+The first launch does not scan the home directory automatically. If there are no cached scan roots yet, the UI prompts you to choose scan folders; once configured, subsequent launches scan those roots. You can adjust scan roots and depth in "Scan settings" in the top-right corner. Clicking "Add" with an empty input opens the native folder picker (macOS `osascript`, Linux `zenity` / `kdialog`, Windows PowerShell), and you can still paste an absolute path manually.
 
 Environment variables:
 
@@ -107,7 +107,7 @@ public/
   index.html            single-page app entry
   app.js                state, rendering, interactions, dialogs
   styles.css            visual design and responsive layout
-test/                   24 backend tests (repo discovery, session linking, squash detection, rebase/merge/cleanup/conflicts/delivery push, folder picker)
+test/                   26 backend tests (repo discovery, session linking, squash detection, rebase/merge/cleanup/conflicts/delivery push, folder picker, store defaults)
 scripts/demo.mjs        generates demo repositories, delivery records, and fake session data
 scripts/start-demo.mjs  starts the console with demo data and session directories
 ```
