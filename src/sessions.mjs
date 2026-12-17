@@ -11,6 +11,7 @@ export function defaultSessionPaths(env = process.env) {
   return {
     claudeDir: env.ATLAS_CLAUDE_DIR || path.join(home, '.claude', 'projects'),
     codexHome: env.ATLAS_CODEX_HOME || path.join(home, '.codex'),
+    joycodeHome: env.ATLAS_JOYCODE_HOME || env.JOYCODE_HOME || path.join(home, '.joycode'),
     orcaDir:
       env.ATLAS_ORCA_DIR ||
       (process.platform === 'darwin'
@@ -118,23 +119,21 @@ function parseJsonLines(text, { dropFirst = false, dropLast = false } = {}) {
   return records;
 }
 
-async function readFirstLines(file, maxBytes = FIRST_LINE_BYTES) {
+async function readRolloutMeta(file) {
   const handle = await fs.open(file, 'r');
   try {
-    const stat = await handle.stat();
-    const size = Math.min(stat.size, maxBytes);
-    const buffer = Buffer.alloc(size);
-    let read = 0;
-    while (read < size) {
-      const result = await handle.read(buffer, read, size - read, read);
-      if (!result.bytesRead) break;
-      read += result.bytesRead;
+    // Stop at the metadata record instead of parsing subsequent chat messages.
+    const lines = handle.readLines({ end: FIRST_LINE_BYTES - 1, autoClose: false });
+    for await (const line of lines) {
+      let record;
+      try {
+        record = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (record?.type === 'session_meta') return { meta: record, stat: await handle.stat() };
     }
-    const truncated = stat.size > read;
-    const records = parseJsonLines(buffer.subarray(0, read).toString('utf8'), {
-      dropLast: truncated,
-    });
-    return { records, stat };
+    return null;
   } finally {
     await handle.close();
   }
@@ -240,9 +239,9 @@ async function loadClaudeSessions(claudeDir) {
   return sessions;
 }
 
-/* ---------------- Codex ---------------- */
+/* ---------------- Codex and JoyCode rollouts ---------------- */
 
-async function readCodexIndex(indexFile) {
+async function readRolloutIndex(indexFile) {
   const map = new Map();
   let text;
   try {
@@ -270,57 +269,58 @@ async function readCodexIndex(indexFile) {
   return map;
 }
 
-function codexIdFromFilename(file) {
+function rolloutIdFromFilename(file) {
   const match = path
     .basename(file)
     .match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i);
   return match ? match[1] : path.basename(file, '.jsonl');
 }
 
-async function loadCodexSessions(codexHome) {
-  const index = await readCodexIndex(path.join(codexHome, 'session_index.jsonl'));
-  const files = await listFilesRecursive(path.join(codexHome, 'sessions'), {
+async function loadRolloutSessions(agent, home) {
+  const index = await readRolloutIndex(path.join(home, 'session_index.jsonl'));
+  const files = await listFilesRecursive(path.join(home, 'sessions'), {
     suffix: '.jsonl',
     maxDepth: 5,
   });
   const sessions = new Map();
 
   for (const file of files) {
-    let firstLines;
+    let header;
     try {
-      firstLines = await readFirstLines(file);
+      header = await readRolloutMeta(file);
     } catch {
       continue;
     }
-    const meta = firstLines.records.find((record) => record?.type === 'session_meta');
-    if (!meta) continue;
+    if (!header) continue;
+    const { meta, stat } = header;
     const payload = meta.payload || {};
-    const sessionId = payload.id || payload.session_id || codexIdFromFilename(file);
     const cwd = cleanPath(payload.cwd);
     if (!cwd) continue;
+    const spawn = payload.source?.subagent?.thread_spawn;
+    const parentSessionId = cleanPath(spawn?.parent_thread_id) || cleanPath(payload.parent_thread_id);
+    const subagent = Boolean(payload.source?.subagent || (agent === 'joycode' && parentSessionId));
+    // JoyCode children can share session_id with their parent. Prefer the thread's own ID.
+    const legacyId = cleanPath(payload.session_id);
+    const sharedId = agent === 'joycode' && legacyId === parentSessionId;
+    const sessionId = cleanPath(payload.id) || (!sharedId && legacyId) || rolloutIdFromFilename(file);
     const git = payload.git && typeof payload.git === 'object' ? payload.git : {};
     const titleEntry = index.get(sessionId);
-    const source = payload.source;
-    const subagent = Boolean(source && typeof source === 'object' && source.subagent);
-    const subagentInfo =
-      subagent && source && typeof source.subagent === 'object' ? source.subagent : null;
-    const spawn = subagentInfo?.thread_spawn || null;
     const session = {
-      key: `codex:${sessionId}`,
-      agent: 'codex',
-      provider: payload.model_provider || 'codex',
+      key: `${agent}:${sessionId}`,
+      agent,
+      provider: payload.model_provider || agent,
       sessionId,
       title: titleEntry?.title || null,
       cwd,
       branch: typeof git.branch === 'string' && git.branch ? git.branch : null,
       repositoryUrl: cleanPath(git.repository_url),
-      createdAt: isoFromValue(payload.timestamp || meta.timestamp) || isoFromValue(firstLines.stat.birthtimeMs),
-      updatedAt: isoFromValue(firstLines.stat.mtimeMs),
+      createdAt: isoFromValue(payload.timestamp || meta.timestamp) || isoFromValue(stat.birthtimeMs),
+      updatedAt: isoFromValue(stat.mtimeMs),
       subagent,
       subagentCount: 0,
       subagentNickname: cleanTitle(payload.agent_nickname),
       subagentPath: cleanTitle(spawn?.agent_path || payload.agent_path),
-      parentSessionId: spawn?.parent_thread_id || cleanPath(payload.parent_thread_id) || null,
+      parentSessionId,
       linkedCodexId: null,
       orcaSessionId: null,
     };
@@ -423,17 +423,21 @@ export async function loadSessions(config, overrides = {}) {
     claude: sourceEnabled(config, 'claude'),
     codex: sourceEnabled(config, 'codex'),
     orca: sourceEnabled(config, 'orca'),
+    joycode: sourceEnabled(config, 'joycode'),
   };
 
-  const [claudeResult, codexResult, orcaResult] = await Promise.all([
+  const [claudeResult, codexResult, orcaResult, joycodeResult] = await Promise.all([
     flags.claude
       ? safeLoad(() => loadClaudeSessions(paths.claudeDir))
       : Promise.resolve({ sessions: [], error: null }),
     flags.codex
-      ? safeLoad(() => loadCodexSessions(paths.codexHome))
+      ? safeLoad(() => loadRolloutSessions('codex', paths.codexHome))
       : Promise.resolve({ sessions: [], error: null }),
     flags.orca
       ? safeLoad(() => loadOrcaSessions(paths.orcaDir))
+      : Promise.resolve({ sessions: [], error: null }),
+    flags.joycode
+      ? safeLoad(() => loadRolloutSessions('joycode', paths.joycodeHome))
       : Promise.resolve({ sessions: [], error: null }),
   ]);
 
@@ -502,7 +506,7 @@ export async function loadSessions(config, overrides = {}) {
     if (!consumedCodex.has(session.sessionId)) merged.push(session);
   }
 
-  const sessions = [...claude, ...merged].sort(
+  const sessions = [...claude, ...merged, ...joycodeResult.sessions].sort(
     (a, b) => timeValue(b.updatedAt) - timeValue(a.updatedAt),
   );
 
@@ -512,6 +516,7 @@ export async function loadSessions(config, overrides = {}) {
       claude: { enabled: flags.claude, loaded: claude.length, error: claudeResult.error },
       codex: { enabled: flags.codex, loaded: codex.length, error: codexResult.error },
       orca: { enabled: flags.orca, loaded: orca.length, error: orcaResult.error },
+      joycode: { enabled: flags.joycode, loaded: joycodeResult.sessions.length, error: joycodeResult.error },
     },
   };
 }

@@ -67,11 +67,11 @@ async function doScan({ rediscover = false } = {}) {
       await attachSessions(cache.data.repos, loaded.sessions);
     } catch (error) {
       cache.sessions = [];
-      cache.sessionSources = {
-        claude: { enabled: store.config.sessionSources?.claude !== false, loaded: 0, error: null },
-        codex: { enabled: store.config.sessionSources?.codex !== false, loaded: 0, error: null },
-        orca: { enabled: store.config.sessionSources?.orca !== false, loaded: 0, error: null },
-      };
+      cache.sessionSources = Object.fromEntries(
+        Object.entries(store.config.sessionSources).map(([key, enabled]) => [
+          key, { enabled, loaded: 0, error: null },
+        ]),
+      );
       cache.sessionLoadError = error?.message || String(error);
     }
     recomputeSessionInfo();
@@ -308,7 +308,7 @@ async function handleApi(req, res, pathname) {
       await saveStore(STORE_FILE, store);
     }
     if (body.sessionSources && typeof body.sessionSources === 'object') {
-      for (const key of ['claude', 'codex', 'orca']) {
+      for (const key of Object.keys(store.config.sessionSources)) {
         if (typeof body.sessionSources[key] === 'boolean') {
           store.config.sessionSources[key] = body.sessionSources[key];
         }
@@ -379,25 +379,33 @@ async function handleApi(req, res, pathname) {
 
   if (req.method === 'POST' && pathname === '/api/open-session') {
     const body = await readJson(req);
+    const { agent = 'codex' } = body;
+    if (agent !== 'codex' && agent !== 'joycode') {
+      throw Object.assign(new Error('不支持的会话来源'), { status: 400 });
+    }
+    const scheme = agent === 'joycode' ? 'joycode-cli' : 'codex';
     const threadId = typeof body.threadId === 'string' ? body.threadId.trim() : '';
     const childThreadId =
       typeof body.childThreadId === 'string' ? body.childThreadId.trim() : '';
-    const validId = (id) => /^[A-Za-z0-9._-]{4,128}$/.test(id);
+    const validId = (id) => agent === 'joycode'
+      ? /^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(id)
+      : /^[A-Za-z0-9._-]{4,128}$/.test(id);
     if (!validId(threadId) || (childThreadId && !validId(childThreadId))) {
       throw Object.assign(new Error('无效的会话 ID'), { status: 400 });
     }
-    const openUrl = (url) =>
+    const openThread = (id) =>
       new Promise((resolve, reject) => {
+        const url = `${scheme}://threads/${encodeURIComponent(id)}`;
         const command = process.platform === 'darwin' ? 'open' : 'xdg-open';
         execFile(command, [url], { timeout: 5000 }, (error) =>
           error ? reject(error) : resolve(),
         );
       });
     try {
-      await openUrl(`codex://threads/${encodeURIComponent(threadId)}`);
+      await openThread(threadId);
       if (childThreadId) {
         await new Promise((resolve) => setTimeout(resolve, 800));
-        await openUrl(`codex://threads/${encodeURIComponent(childThreadId)}`);
+        await openThread(childThreadId);
       }
       sendJson(res, 200, { ok: true, opened: childThreadId ? 2 : 1 });
     } catch (error) {

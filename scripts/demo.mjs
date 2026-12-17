@@ -203,6 +203,29 @@ write(
     .join('\n') + '\n',
 );
 
+// JoyCode CLI and desktop share one rollout directory and title index.
+const joycodeHome = path.join(SESSIONS_DIR, 'joycode');
+const joycodeDay = path.join(joycodeHome, 'sessions', '2026', '12', '17');
+const joycodeParent = 'joycode-demo-retry';
+const joycodeMeta = {
+  cwd: retryWt,
+  timestamp: isoMinutesAgo(12),
+  session_id: joycodeParent,
+  git: { branch: 'fix/retry-timeout' },
+};
+for (const thread of [
+  { id: joycodeParent, source: 'cli' },
+  { id: 'joycode-demo-child', parent_thread_id: joycodeParent, source: { subagent: {} }, agent_nickname: 'Review' },
+]) {
+  const record = { type: 'session_meta', payload: { ...joycodeMeta, ...thread } };
+  write(joycodeDay, `rollout-${thread.id}.jsonl`, JSON.stringify(record) + '\n');
+}
+write(
+  joycodeHome,
+  'session_index.jsonl',
+  JSON.stringify({ id: joycodeParent, thread_name: '验证超时重试上限', updated_at: isoMinutesAgo(8) }) + '\n',
+);
+
 // Orca: Application Support/Orca/agent-session-domain.db
 const orcaDir = path.join(SESSIONS_DIR, 'orca');
 fs.mkdirSync(orcaDir, { recursive: true });
@@ -249,7 +272,7 @@ const store = {
     roots: [ROOT],
     maxDepth: 5,
     baseOverrides: {},
-    sessionSources: { claude: true, codex: true, orca: true },
+    sessionSources: { claude: true, codex: true, orca: true, joycode: true },
   },
   deliveries: {
     [repoId(payment)]: {

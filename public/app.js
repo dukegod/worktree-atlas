@@ -234,7 +234,8 @@ function fullTime(iso) {
 
 /* ---------------- agent sessions ---------------- */
 
-const AGENT_LABELS = { claude: 'Claude Code', codex: 'Codex', orca: 'Orca' };
+const AGENT_LABELS = { claude: 'Claude Code', codex: 'Codex', orca: 'Orca', joycode: 'JoyCode' };
+const AGENT_KEYS = Object.keys(AGENT_LABELS);
 
 function agentLabel(session) {
   if (session.agent === 'orca' && session.provider) {
@@ -276,6 +277,12 @@ function shortSessionId(id) {
 }
 
 function sessionJumpUrl(session) {
+  if (session.agent === 'joycode') {
+    const id = session.sessionId;
+    return typeof id === 'string' && /^[a-z0-9][a-z0-9._:-]{0,255}$/i.test(id)
+      ? `joycode-cli://threads/${encodeURIComponent(id)}`
+      : null;
+  }
   const codexId =
     session.agent === 'codex'
       ? session.sessionId
@@ -319,15 +326,14 @@ function sessionCardsHtml(sessions) {
   if (!list.length) return '';
   return `<div class="session-list">${list
     .map((session) => {
-      const isCodexSubagent =
-        session.subagent && (session.agent === 'codex' || session.provider === 'codex');
-      const subJump = Boolean(isCodexSubagent && session.parentSessionId && session.sessionId);
-      const jumpUrl = subJump ? null : sessionJumpUrl(session);
+      const threadUrl = sessionJumpUrl(session);
+      const subJump = Boolean(threadUrl && session.subagent && session.parentSessionId);
+      const jumpUrl = subJump ? null : threadUrl;
       const cardTag = jumpUrl ? 'a' : subJump ? 'button' : 'div';
       const linkAttrs = jumpUrl
         ? ` href="${esc(jumpUrl)}" title="跳转到 agent 会话"`
         : subJump
-          ? ` type="button" data-act="open-subsession" data-main-session-id="${esc(session.parentSessionId)}" data-sub-session-id="${esc(session.sessionId)}" title="先打开主会话，再在侧边栏打开子会话"`
+          ? ` type="button" data-act="open-subsession" data-agent="${session.agent === 'joycode' ? 'joycode' : 'codex'}" data-main-session-id="${esc(session.parentSessionId)}" data-sub-session-id="${esc(session.sessionId)}" title="先打开主会话，再打开子会话"`
           : '';
       return `<${cardTag} class="session-card ${jumpUrl || subJump ? 'is-link' : ''}"${linkAttrs}>
           <div class="session-card-head">
@@ -798,7 +804,7 @@ function renderStats(repo) {
     { key: 'merged', label: '可清理', value: c.merged, sub: '已合并 / 补丁等价', tone: 'green', icon: 'trash' },
     { key: 'attention', label: '需关注', value: attention, sub: '改动 / 冲突 / 失效', tone: attention ? 'amber' : 'plain', icon: 'alert' },
     { key: 'delivery', label: '交付中', value: c.deliveries, sub: '待交付 / 已交付', tone: 'cyan', icon: 'send' },
-    { key: 'sessions', label: 'Agent 会话', value: repo.sessionCount || 0, sub: 'Claude·Codex·Orca', tone: 'pink', icon: 'robot' },
+    { key: 'sessions', label: 'Agent 会话', value: repo.sessionCount || 0, sub: '已关联的主会话', tone: 'pink', icon: 'robot' },
   ];
   return `<div class="stat-wrap" data-stat-wrap>
     <div class="stat-row" data-stat-row>
@@ -1574,7 +1580,7 @@ function renderDrawer() {
     ${
       drawerSessions.length
         ? sessionCardsHtml(drawerSessions)
-        : '<div class="muted" style="font-size: 11.5px">未找到关联的 Claude Code / Codex / Orca 会话</div>'
+        : '<div class="muted" style="font-size: 11.5px">未找到关联的 Agent 会话</div>'
     }
     ${subagentSection}
   </div>`;
@@ -1782,15 +1788,14 @@ function renderSessionSourceStats() {
   const info = S.data?.sessionsInfo;
   if (!info) return '';
   const sources = info.sources || {};
-  const labels = { claude: 'Claude Code', codex: 'Codex', orca: 'Orca' };
   const parts = [];
   const errors = [];
-  for (const key of ['claude', 'codex', 'orca']) {
+  for (const key of AGENT_KEYS) {
     const source = sources[key];
     if (!source) continue;
-    if (!source.enabled) parts.push(`${labels[key]}：已关闭`);
-    else if (source.error) errors.push(`${labels[key]}：${source.error}`);
-    else parts.push(`${labels[key]}：${source.loaded ?? 0}`);
+    if (!source.enabled) parts.push(`${AGENT_LABELS[key]}：已关闭`);
+    else if (source.error) errors.push(`${AGENT_LABELS[key]}：${source.error}`);
+    else parts.push(`${AGENT_LABELS[key]}：${source.loaded ?? 0}`);
   }
   return `<div class="source-stats">
     <div>上次扫描读取 <strong>${esc(info.loaded ?? 0)}</strong> 个会话，匹配到 <strong>${esc(info.matched ?? 0)}</strong> 个${info.subagents ? `，另有 ${esc(info.subagents)} 个子会话` : ''}。</div>
@@ -1802,7 +1807,7 @@ function renderSessionSourceStats() {
 
 function renderSettingsModal() {
   const m = S.modal;
-  const sources = m.sessionSources || { claude: true, codex: true, orca: true };
+  const sources = m.sessionSources || {};
   return `<div class="modal-scrim" data-act="close-modal"></div>
     <div class="modal modal-wide" role="dialog" aria-modal="true">
       ${modalHeader('扫描设置', '自动发现这些根目录下的 git 仓库与 worktrees。扫描会跳过 node_modules、Library、dist 等大目录，也不进入子模块。', 'settings')}
@@ -1852,7 +1857,11 @@ function renderSettingsModal() {
             <input id="src-orca" type="checkbox" ${sources.orca !== false ? 'checked' : ''} />
             <span><strong>Orca</strong><em>Application Support/Orca 的 agent_session_records</em></span>
           </label>
-          <div class="settings-note">只读取会话的 cwd、分支、标题、时间等元数据来关联 worktree，不修改会话文件、不上传内容。可用环境变量 <code>ATLAS_CLAUDE_DIR</code>、<code>ATLAS_CODEX_HOME</code>、<code>ATLAS_ORCA_DIR</code> 覆盖默认路径。</div>
+          <label class="check-row">
+            <input id="src-joycode" type="checkbox" ${sources.joycode !== false ? 'checked' : ''} />
+            <span><strong>JoyCode</strong><em>~/.joycode/sessions 与 session_index.jsonl</em></span>
+          </label>
+          <div class="settings-note">只读取会话的 cwd、分支、标题、时间等元数据来关联 worktree，不修改会话文件、不上传内容。可用环境变量 <code>ATLAS_CLAUDE_DIR</code>、<code>ATLAS_CODEX_HOME</code>、<code>ATLAS_ORCA_DIR</code>、<code>ATLAS_JOYCODE_HOME</code> 覆盖默认路径。</div>
           ${renderSessionSourceStats()}
         </div>
         ${m.error ? `<div class="error-box"><div class="error-title">${icon('alert', 14)}<span>${esc(m.error)}</span></div></div>` : ''}
@@ -2258,9 +2267,7 @@ function openSettings() {
     type: 'settings',
     roots: [...(S.data?.config?.roots || [])],
     maxDepth: S.data?.config?.maxDepth ?? 6,
-    sessionSources: {
-      ...(S.data?.config?.sessionSources || { claude: true, codex: true, orca: true }),
-    },
+    sessionSources: { ...S.data?.config?.sessionSources },
     addValue: '',
     error: null,
     running: false,
@@ -2615,7 +2622,7 @@ async function saveSettings() {
   m.roots = roots;
   m.maxDepth = maxDepth;
   const sessionSources = { ...(m.sessionSources || {}) };
-  for (const key of ['claude', 'codex', 'orca']) {
+  for (const key of AGENT_KEYS) {
     const checkbox = document.getElementById(`src-${key}`);
     if (checkbox) sessionSources[key] = checkbox.checked;
   }
@@ -2675,14 +2682,15 @@ async function saveRepoSettings() {
   }
 }
 
-async function openSubSession(mainSessionId, subSessionId) {
+async function openSubSession(agent, mainSessionId, subSessionId) {
   if (!subSessionId) return;
   try {
     await postJson('/api/open-session', {
+      agent,
       threadId: mainSessionId || subSessionId,
       childThreadId: mainSessionId ? subSessionId : null,
     });
-    toast('正在打开主会话，并在侧边栏定位子会话', 'success');
+    toast('正在打开主会话和子会话', 'success');
   } catch (error) {
     toast(`打开会话失败：${error.message}`, 'error');
   }
@@ -2756,7 +2764,7 @@ document.addEventListener('click', (event) => {
       renderAll();
       break;
     case 'open-subsession':
-      openSubSession(el.dataset.mainSessionId, el.dataset.subSessionId);
+      openSubSession(el.dataset.agent, el.dataset.mainSessionId, el.dataset.subSessionId);
       break;
     case 'toggle-sidebar':
       toggleSidebar();
@@ -2867,7 +2875,7 @@ document.addEventListener('change', (event) => {
   }
   if (target.id && target.id.startsWith('src-') && S.modal?.type === 'settings') {
     const key = target.id.slice(4);
-    if (['claude', 'codex', 'orca'].includes(key)) {
+    if (AGENT_KEYS.includes(key)) {
       S.modal.sessionSources[key] = target.checked;
     }
   }

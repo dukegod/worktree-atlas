@@ -8,6 +8,7 @@ import { discoverRepos } from '../src/scanner.mjs';
 
 test('default store has no scan roots and missing store does not fall back to home directory', async () => {
   const store = defaultStore();
+  assert.equal(store.config.sessionSources.joycode, true);
   assert.deepEqual(store.config.roots, []);
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'atlas-store-'));
@@ -32,10 +33,12 @@ test('loadStore preserves persisted roots and explicit empty roots', async () =>
     const loaded = await loadStore(file);
     assert.deepEqual(loaded.config.roots, ['/tmp/projects']);
     assert.equal(loaded.config.maxDepth, 4);
+    assert.equal(loaded.config.sessionSources.joycode, true);
 
-    await fs.writeFile(file, JSON.stringify({ version: 1, config: { roots: [] } }));
+    await fs.writeFile(file, JSON.stringify({ version: 1, config: { roots: [], sessionSources: { joycode: false } } }));
     const emptied = await loadStore(file);
     assert.deepEqual(emptied.config.roots, []);
+    assert.equal(emptied.config.sessionSources.joycode, false);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

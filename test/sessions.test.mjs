@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { defaultStore } from '../src/store.mjs';
-import { loadSessions, attachSessions } from '../src/sessions.mjs';
+import { defaultSessionPaths, loadSessions, attachSessions } from '../src/sessions.mjs';
 import { makeRepo, addWorktree, cleanupDir, scanRoot, git } from './helpers.mjs';
 
 function write(file, content) {
@@ -183,7 +184,7 @@ test('loads Claude Code, Codex and Orca sessions and links them to worktrees', a
 
     const { sessions, sources } = await loadSessions(
       { sessionSources: { claude: true, codex: true, orca: true } },
-      { claudeDir, codexHome, orcaDir },
+      { claudeDir, codexHome, orcaDir, joycodeHome: path.join(root, 'no-joycode') },
     );
 
     assert.equal(sources.claude.loaded, 1);
@@ -250,6 +251,80 @@ test('loads Claude Code, Codex and Orca sessions and links them to worktrees', a
   }
 });
 
+test('JoyCode uses its own home and allows an Atlas override', () => {
+  assert.equal(defaultSessionPaths({}).joycodeHome, path.join(os.homedir(), '.joycode'));
+  assert.equal(defaultSessionPaths({ JOYCODE_HOME: '/custom' }).joycodeHome, '/custom');
+  assert.equal(
+    defaultSessionPaths({ JOYCODE_HOME: '/custom', ATLAS_JOYCODE_HOME: '/demo' }).joycodeHome,
+    '/demo',
+  );
+});
+
+test('JoyCode keeps its own titles and child thread IDs and matches worktrees by branch', async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-joycode-')));
+  t.after(() => cleanupDir(root));
+  const joycodeHome = path.join(root, 'joycode');
+  const codexHome = path.join(root, 'codex');
+  const day = path.join('sessions', '2026', '12', '17');
+  const parent = codexSession({ id: 'shared-id', cwd: root, branch: 'feature' });
+  const child = codexSession({
+    id: 'joy-child', cwd: root, branch: 'feature', source: { subagent: {} }, nickname: 'Review',
+  });
+  child.payload.session_id = parent.payload.id;
+  child.payload.parent_thread_id = parent.payload.id;
+  write(path.join(codexHome, day, 'rollout-parent.jsonl'), jsonl([parent]));
+  write(path.join(joycodeHome, day, 'rollout-parent.jsonl'), jsonl([parent]));
+  write(path.join(joycodeHome, day, 'rollout-child.jsonl'), jsonl([child]));
+  write(path.join(joycodeHome, day, 'rollout-broken.jsonl'), '{partial');
+  write(path.join(joycodeHome, 'archived_sessions', 'old.jsonl'), jsonl([
+    codexSession({ id: 'archived', cwd: root, branch: 'main' }),
+  ]));
+  write(path.join(joycodeHome, 'session_index.jsonl'), jsonl([
+    { id: 'shared-id', thread_name: 'JoyCode title', updated_at: '2026-12-17T12:00:00Z' },
+    { id: 'shared-id', thread_name: 'Old title', updated_at: '2026-12-16T12:00:00Z' },
+  ]));
+  const sessionSources = { claude: false, orca: false, codex: true, joycode: true };
+  const paths = { joycodeHome, codexHome };
+  const { sessions, sources } = await loadSessions({ sessionSources }, paths);
+  assert.deepEqual(sources.joycode, { enabled: true, loaded: 2, error: null });
+  assert.equal(sessions.find((s) => s.key === 'codex:shared-id').title, null);
+  assert.equal(sessions.find((s) => s.key === 'joycode:shared-id').title, 'JoyCode title');
+  const wt = { path: path.join(root, 'wt'), branch: 'feature' };
+  const repo = {
+    mainPath: root, branches: [{ name: 'feature' }],
+    worktrees: [{ path: root, isMain: true, branch: 'main' }, wt],
+  };
+  const summary = await attachSessions([repo], sessions);
+  assert.equal(summary.byAgent.joycode, 1);
+  assert.equal(wt.subagentCount, 1);
+  assert.equal(wt.subagentSessions[0].key, 'joycode:joy-child');
+  assert.equal(wt.subagentSessions[0].parentSessionId, 'shared-id');
+  assert.equal(wt.subagentSessions[0].subagentNickname, 'Review');
+
+  sessionSources.joycode = false;
+  const disabled = await loadSessions({ sessionSources }, paths);
+  assert.deepEqual(disabled.sessions.map((s) => s.key), ['codex:shared-id']);
+  assert.deepEqual(disabled.sources.joycode, { enabled: false, loaded: 0, error: null });
+});
+
+test('a JoyCode child missing its id does not replace its parent with the same session_id', async (t) => {
+  const joycodeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-joycode-'));
+  t.after(() => cleanupDir(joycodeHome));
+  const parent = { session_id: 'parent-1', cwd: joycodeHome };
+  const child = { ...parent, parent_thread_id: 'parent-1' };
+  const childId = '11111111-1111-4111-8111-111111111111';
+  for (const [name, payload] of [['parent-1', parent], [childId, child]]) {
+    write(path.join(joycodeHome, 'sessions', `rollout-${name}.jsonl`), jsonl([{ type: 'session_meta', payload }]));
+  }
+  const { sessions } = await loadSessions(
+    { sessionSources: { claude: false, codex: false, orca: false, joycode: true } },
+    { joycodeHome },
+  );
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions.find((s) => s.subagent).sessionId, childId);
+  assert.equal(sessions.find((s) => !s.subagent).sessionId, 'parent-1');
+});
+
 test('session sources can be disabled and missing directories are tolerated', async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(fs.realpathSync('/tmp'), 'atlas-sessions-')));
   try {
@@ -257,6 +332,7 @@ test('session sources can be disabled and missing directories are tolerated', as
       claudeDir: path.join(root, 'no-claude'),
       codexHome: path.join(root, 'no-codex'),
       orcaDir: path.join(root, 'no-orca'),
+      joycodeHome: path.join(root, 'no-joycode'),
     };
     const loaded = await loadSessions(
       { sessionSources: { claude: true, codex: true, orca: true } },
@@ -266,6 +342,7 @@ test('session sources can be disabled and missing directories are tolerated', as
     assert.equal(loaded.sources.claude.error, null);
     assert.equal(loaded.sources.codex.error, null);
     assert.equal(loaded.sources.orca.error, null);
+    assert.deepEqual(loaded.sources.joycode, { enabled: true, loaded: 0, error: null });
 
     const disabled = await loadSessions(
       { sessionSources: { claude: false, codex: false, orca: false } },

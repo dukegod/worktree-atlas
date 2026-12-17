@@ -4,7 +4,7 @@
 
 A local-first web console that automatically discovers git repositories and worktrees on your machine, visualizes the relationship between **base branch → worktree/branch → agent sessions → delivery**, and safely handles branch cleanup, worktree cleanup, and MR/delivery workflows.
 
-Built for parallel development with Codex, Claude Code, Orca, and other agents: once worktrees start piling up, stop guessing from `git branch` and IDE branch graphs which branch belongs to whom, how far along it is, and whether it is safe to delete.
+Built for parallel development with Codex, Claude Code, Orca, JoyCode, and other agents: once worktrees start piling up, stop guessing from `git branch` and IDE branch graphs which branch belongs to whom, how far along it is, and whether it is safe to delete.
 
 > Landing page: https://dukegod.github.io/worktree-atlas/
 
@@ -20,14 +20,15 @@ Built for parallel development with Codex, Claude Code, Orca, and other agents: 
   - whether the worktree is dirty or has an in-progress operation such as rebase/merge/chain-pick
   - merged (ancestor relationship) and landed (squash-merged via patch-equivalence detection)
   - latest commit, worktree path, delivery status, and MR link
-- **Agent session linking**: reads local session metadata from Claude Code, Codex, and Orca, and attaches task titles, agent types, and activity times to the matching worktree/branch.
+- **Agent session linking**: reads local session metadata from Claude Code, Codex, Orca, and JoyCode, and attaches task titles, agent types, and activity times to the matching worktree/branch.
   - Claude Code: `~/.claude/projects/*/*.jsonl` (main sessions; nested subagents are counted only)
   - Codex: `session_meta` from `~/.codex/sessions/**/rollout-*.jsonl` plus titles from `session_index.jsonl`; subagent sessions retain their parent thread id
+  - JoyCode CLI and desktop share `~/.joycode/sessions/` and `~/.joycode/session_index.jsonl`. Each child uses its own thread ID.
   - Orca: `agent_session_records` in `Application Support/Orca/agent-session-domain.db`
   - Orca sessions linked to Codex threads are merged into a single "Orca · Codex" session to avoid duplicates
   - Matching prefers the longest worktree path for the session cwd; Codex often records the main repository cwd, in which case the session is routed to the worktree for its branch; sessions whose branch has been deleted appear in the "unassigned sessions" panel
   - Only metadata such as cwd, branch, title, and timestamps is read; session files are never modified or uploaded, and each source can be toggled in settings
-  - Session cards are labelled **Main session** / **Sub-session** with main sessions sorted first. In the detail drawer, sub-sessions can be expanded and jumped to: Codex main sessions open via `codex://threads/<id>`; sub-sessions open the parent main thread first and then the sub-session thread.
+  - Session cards are labelled **Main session** / **Sub-session** with main sessions sorted first. In the detail drawer, sub-sessions can be expanded and jumped to: Codex and JoyCode main sessions open via `codex://threads/<id>` and `joycode-cli://threads/<id>` respectively; sub-sessions open the parent main thread first and then the sub-session thread.
 - **Branch table (List view)**: lists all local branches with filters for active / merged / marked for delivery / has sessions; click any row to open the detail drawer.
 - **Safe operations**:
   - `Rebase`: replays the branch onto the latest base commit (requires a clean worktree)
@@ -73,6 +74,7 @@ Environment variables:
 | `ATLAS_DATA_DIR` | `<project>/data` | Storage directory for config, delivery records, and operation logs |
 | `ATLAS_CLAUDE_DIR` | `~/.claude/projects` | Claude Code session directory (overridable for demo/tests) |
 | `ATLAS_CODEX_HOME` | `~/.codex` | Codex data directory (reads `sessions/` and `session_index.jsonl`) |
+| `ATLAS_JOYCODE_HOME` | `JOYCODE_HOME` or `~/.joycode` | JoyCode data directory for the CLI and desktop app |
 | `ATLAS_ORCA_DIR` | macOS `~/Library/Application Support/Orca` | Orca data directory (reads `agent-session-domain.db`) |
 
 ## Safety Design
@@ -81,8 +83,8 @@ Environment variables:
 - All write endpoints require `Content-Type: application/json`, reducing the risk of cross-site simple requests triggering local git operations.
 - Every git command runs through `execFile` with an argument array — no shell string concatenation.
 - **git is the single source of truth**: `data/store.json` stores only scan config, delivery records, and operation logs, never repository/branch state; state is read from git on every request.
-- **Session access is read-only and opt-out**: agent session files are only read for metadata, and Claude Code / Codex / Orca sources can be disabled individually in settings.
-- **Session jumping is restricted**: `/api/open-session` only accepts validated thread ids and opens fixed `codex://threads/<id>` URLs through the OS URL handler (no shell interpolation).
+- **Session access is read-only and opt-out**: agent session files are only read for metadata, and Claude Code / Codex / Orca / JoyCode sources can be disabled individually in settings.
+- **Session jumping is restricted**: `/api/open-session` only accepts validated thread ids and opens fixed `codex://threads/<id>` or `joycode-cli://threads/<id>` URLs through the OS URL handler (no shell interpolation).
 - **Preflight before cleanup**: checks whether the worktree/branch can be removed before making changes, avoiding half-finished states where the worktree is gone but the branch remains.
   - Main worktree and base branch: refused
   - Dirty worktree, in-progress rebase/merge, locked worktree: require `force`
@@ -100,7 +102,7 @@ src/
   git.mjs               git invocation wrapper, porcelain parsing, remote URL handling
   scanner.mjs           repo discovery, worktree/branch relations, dirty state, conflicts, squash detection
   operations.mjs        guarded git operations (rebase/merge/cleanup/abort/fetch/delivery)
-  sessions.mjs          reads Claude Code / Codex / Orca session metadata and links worktrees
+  sessions.mjs          reads Claude Code / Codex / Orca / JoyCode session metadata and links worktrees
   store.mjs             config and delivery record persistence (atomic writes)
   picker.mjs            native folder picker integration for scan roots
 public/
@@ -118,7 +120,7 @@ Relationship rules:
 - Merged: the branch tip is an ancestor of the base (`ahead = 0`).
 - Landed (squash): runs `git cherry` for worktrees or branches with a recorded delivery; considered landed when all commits are patch-equivalent. Detection is capped to avoid slowing down large repositories.
 - Worktree branch association: normally uses the worktree's `branch`; during a rebase conflict HEAD becomes detached, so the in-progress branch is recovered from `.git/rebase-merge/head-name` to keep task associations intact.
-- Session-to-worktree association: matches the longest worktree path for the session cwd; if the cwd hits the main worktree but the session records another branch (common with Codex), it switches to the worktree containing that branch; otherwise falls back to remote URL + branch. Codex subagent sessions are attached with their parent thread id and shown separately in the detail drawer (main sessions first); Claude Code nested subagents are counted only.
+- Session-to-worktree association: matches the longest worktree path for the session cwd; if the cwd hits the main worktree but the session records another branch (common with Codex), it switches to the worktree containing that branch; otherwise falls back to remote URL + branch. Codex and JoyCode subagent sessions are attached with their parent thread id and shown separately in the detail drawer (main sessions first); Claude Code nested subagents are counted only.
 
 ## HTTP API Summary
 
@@ -129,7 +131,7 @@ Relationship rules:
 | POST | `/api/config` | Saves `roots` / `maxDepth` / `sessionSources` and rescans |
 | POST | `/api/pick-directory` | Opens the native folder picker and returns `{ canceled, path }`; only one picker can be open at a time |
 | POST | `/api/actions` | `rebase` / `merge` / `cleanup` / `abort` / `fetch` / `setBase` / `delivery.set` / `delivery.push` |
-| POST | `/api/open-session` | Opens a Codex session thread (`codex://threads/<threadId>`); with `childThreadId`, opens the main thread first and then the sub-session thread |
+| POST | `/api/open-session` | Opens a thread for `agent` (defaults to `codex`, also accepts `joycode`); with `childThreadId`, opens the main thread first and then the sub-session thread |
 | GET | `/api/health` | Health check |
 
 `/api/actions` returns 409 while a scan is in progress to avoid races.
@@ -140,11 +142,11 @@ Relationship rules:
 npm test
 ```
 
-Covers: auto-discovery and worktree relationships; Claude Code / Codex / Orca session parsing and worktree linking (including Codex cwd branch fallback, Orca-Codex merging, subagent counts and attachment, orphan sessions for deleted branches); session source toggles; squash merge detection; cleanup of unmerged/merged/stale worktrees; main worktree and base branch protection; successful rebase and conflict abort; successful merge and dirty-state blocking; delivery record validation; local bare remote push; branch association during rebase conflicts; native folder picker.
+Covers: auto-discovery and worktree relationships; Claude Code / Codex / Orca / JoyCode session parsing and worktree linking (including Codex cwd branch fallback, Orca-Codex merging, subagent counts and attachment, orphan sessions for deleted branches); session source toggles; squash merge detection; cleanup of unmerged/merged/stale worktrees; main worktree and base branch protection; successful rebase and conflict abort; successful merge and dirty-state blocking; delivery record validation; local bare remote push; branch association during rebase conflicts; native folder picker.
 
 ## Current Boundaries & Roadmap
 
-- **Agent sessions**: supports Claude Code main sessions, Codex rollout sessions (archived `.zst` files are not read yet), and Orca's `agent_session_records`. Session titles come from each tool's local metadata; empty Codex titles are shown as "untitled session". Codex sessions can jump to `codex://threads/<id>` (sub-sessions open the parent thread first and then the sub-session thread); Claude Code / Orca have no native session deep link yet. A worktree can currently have multiple sessions, but there is no explicit grouping for one task spanning worktrees in multiple repositories.
+- **Agent sessions**: supports Claude Code main sessions, Codex and JoyCode rollouts under `sessions/` (excluding archived sessions), and Orca's `agent_session_records`. Session titles come from each tool's local metadata; empty Codex and JoyCode titles are shown as "untitled session". Codex and JoyCode support native thread links (sub-sessions open the parent thread first and then the sub-session thread); Claude Code / Orca have no native session deep link yet. A worktree can currently have multiple sessions, but there is no explicit grouping for one task spanning worktrees in multiple repositories.
 - **Git platform MRs**: generates GitHub / GitLab-style compare and MR creation links, and supports manually entering MR links and pushing; it does not yet integrate MR APIs such as coding.jd.com, so review status is not read and merges are not automated.
 - **Branch and worktree cleanup suggestions**: identifies merged, patch-equivalent, stale worktrees, dirty worktrees, and in-progress conflicts; no age-based expiry policy or automatic GC yet.
 - **Auto refresh**: currently relies on manual "Rescan"; to keep interactions unblocked by full scans, there is no periodic forced full scan.
