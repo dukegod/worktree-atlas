@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 
-const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
 
 async function openAtlas(storage = new Map()) {
   const repos = ['alpha', 'beta', 'gamma'].map((id) => ({
