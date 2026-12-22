@@ -46,6 +46,16 @@ const shotImage = $('#shot-image');
 const shotCaption = $('#shot-caption');
 const stageBtn = $('#shot-open');
 
+function applyShotCaption(tab) {
+  const caption = tab?.dataset.caption || '';
+  if (shotImage) shotImage.alt = caption;
+  if (shotCaption) shotCaption.textContent = caption;
+}
+
+function activeShotTab() {
+  return tabs.find((item) => item.classList.contains('is-active')) || tabs[0];
+}
+
 function selectShot(tab) {
   tabs.forEach((item) => {
     const active = item === tab;
@@ -53,15 +63,16 @@ function selectShot(tab) {
     item.setAttribute('aria-selected', String(active));
   });
   const src = tab.dataset.src;
-  const caption = tab.dataset.caption || '';
   if (!shotImage || !src) return;
-  if (shotImage.getAttribute('src') === src) return;
+  if (shotImage.getAttribute('src') === src) {
+    applyShotCaption(tab);
+    return;
+  }
   shotImage.classList.add('is-switching');
   const next = new Image();
   next.onload = () => {
     shotImage.src = src;
-    shotImage.alt = caption;
-    if (shotCaption) shotCaption.textContent = caption;
+    applyShotCaption(tab);
     shotImage.style.objectFit = src.includes('sessions') || src.includes('cleanup') ? 'contain' : 'cover';
     requestAnimationFrame(() => shotImage.classList.remove('is-switching'));
   };
@@ -105,7 +116,6 @@ if (lightbox) {
 $$('.copy-btn').forEach((button) => {
   button.addEventListener('click', async () => {
     const text = button.dataset.copy || '';
-    const original = button.textContent;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -122,11 +132,99 @@ $$('.copy-btn').forEach((button) => {
       }
       area.remove();
     }
-    button.textContent = '已复制';
+    button.textContent = translate('common.copied', '已复制');
     button.classList.add('copied');
     setTimeout(() => {
-      button.textContent = original;
+      renderNode(button);
       button.classList.remove('copied');
     }, 1600);
   });
 });
+
+/* ---------------- language + theme ---------------- */
+
+// Chinese lives in index.html; English comes from i18n.js, keyed by data-i18n / data-i18n-attr.
+// The original markup is snapshotted once so switching back to Chinese restores it exactly.
+const EN = (window.ATLAS_SITE_I18N && window.ATLAS_SITE_I18N.en) || {};
+const i18nNodes = $$('[data-i18n]');
+const i18nAttrNodes = $$('[data-i18n-attr]');
+const zhHtml = new Map(i18nNodes.map((el) => [el, el.innerHTML]));
+const zhAttrs = new Map(
+  i18nAttrNodes.map((el) => [
+    el,
+    Object.fromEntries(
+      el.dataset.i18nAttr.split(';').map((pair) => {
+        const attr = pair.split(':')[0].trim();
+        return [attr, el.getAttribute(attr) ?? ''];
+      }),
+    ),
+  ]),
+);
+const langButtons = $$('[data-lang]');
+const themeToggle = $('[data-theme-toggle]');
+
+function currentLang() {
+  return document.documentElement.lang === 'en' ? 'en' : 'zh';
+}
+
+function translate(key, fallback) {
+  if (currentLang() !== 'en') return fallback;
+  if (key in EN) return EN[key];
+  console.warn(`[i18n] missing English string for "${key}"`);
+  return fallback;
+}
+
+function renderNode(el) {
+  el.innerHTML = translate(el.dataset.i18n, zhHtml.get(el));
+}
+
+function renderAttrs(el) {
+  const base = zhAttrs.get(el) || {};
+  el.dataset.i18nAttr.split(';').forEach((pair) => {
+    const [attr, key] = pair.split(':').map((part) => part.trim());
+    if (!attr || !key) return;
+    el.setAttribute(attr, translate(key, base[attr] ?? ''));
+  });
+}
+
+function applyLang(lang, { persist = true } = {}) {
+  const next = lang === 'en' ? 'en' : 'zh';
+  document.documentElement.lang = next === 'en' ? 'en' : 'zh-CN';
+  i18nNodes.forEach(renderNode);
+  i18nAttrNodes.forEach(renderAttrs);
+  langButtons.forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.lang === next));
+  });
+  applyShotCaption(activeShotTab());
+  if (persist) {
+    try {
+      localStorage.setItem('atlas.lang', next);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+}
+
+function applyTheme(theme) {
+  const next = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  if (themeToggle) themeToggle.setAttribute('aria-pressed', String(next === 'light'));
+  try {
+    localStorage.setItem('atlas.theme', next);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+langButtons.forEach((button) => {
+  button.addEventListener('click', () => applyLang(button.dataset.lang));
+});
+if (themeToggle) {
+  themeToggle.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'light'));
+  themeToggle.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  });
+}
+
+// The head script already resolved theme and language; render the matching copy without persisting.
+applyLang(currentLang(), { persist: false });

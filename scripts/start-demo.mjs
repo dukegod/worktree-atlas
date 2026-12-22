@@ -10,4 +10,4 @@ process.env.ATLAS_CODEX_HOME ||= path.join(demo, 'sessions', 'codex');
 process.env.ATLAS_JOYCODE_HOME ||= path.join(demo, 'sessions', 'joycode');
 process.env.ATLAS_ORCA_DIR ||= path.join(demo, 'sessions', 'orca');
 
-await import('../server.mjs');
+await import('../src/server/index.mjs');

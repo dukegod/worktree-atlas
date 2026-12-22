@@ -8,7 +8,7 @@
 
 > 宣传页：https://dukegod.github.io/worktree-atlas/
 
-![Worktree Atlas 关系视图](docs/screenshots/overview.png)
+![Worktree Atlas 关系视图](site/screenshots/overview.png)
 
 ## 功能
 
@@ -41,13 +41,13 @@
 - **操作记录**：最近 100 条 git 操作及结果、git 输出，便于追查。
 - **渐进式扫描**：首次扫描 96 个仓库时边扫描边展示，界面不阻塞。
 
-![冲突与 rebase 进行中](docs/screenshots/conflict.png)
+![冲突与 rebase 进行中](site/screenshots/conflict.png)
 
-![worktree 详情与会话](docs/screenshots/sessions.png)
+![worktree 详情与会话](site/screenshots/sessions.png)
 
-![扫描与 Agent 会话来源设置](docs/screenshots/settings.png)
+![扫描与 Agent 会话来源设置](site/screenshots/settings.png)
 
-![清理确认](docs/screenshots/cleanup.png)
+![清理确认](site/screenshots/cleanup.png)
 
 ## 快速开始
 
@@ -77,64 +77,20 @@ npm run start:demo
 | `ATLAS_JOYCODE_HOME` | `JOYCODE_HOME` 或 `~/.joycode` | JoyCode CLI 和桌面版共用的数据目录 |
 | `ATLAS_ORCA_DIR` | macOS `~/Library/Application Support/Orca` | Orca 数据目录（读取 `agent-session-domain.db`） |
 
-## 安全设计
+## 文档
 
-- **只监听 127.0.0.1**，不做远程暴露。
-- 所有写接口要求 `Content-Type: application/json`，降低跨站简单请求触发本地 git 操作的风险。
-- git 全部通过 `execFile` + 参数数组调用，不拼接 shell 字符串。
-- **git 是唯一事实源**：`data/store.json` 只保存扫描配置、交付记录和操作日志，不保存仓库/分支状态；状态每次从 git 读取。
-- **会话读取只读且可关闭**：Agent 会话文件只读访问，仅提取元数据；设置里可单独关闭 Claude Code / Codex / Orca / JoyCode 来源。
-- **会话跳转受限**：`/api/open-session` 只接受校验后的线程 ID，通过系统 URL 处理器打开固定的 `codex://threads/<id>` 或 `joycode-cli://threads/<id>` 地址，不经过 shell 拼接。
-- **清理前 preflight**：先检查工作区/分支是否允许删除，再执行变更，避免「worktree 删了分支却删不掉」的半成品状态。
-  - 主工作区、主干分支：拒绝
-  - dirty 工作区、进行中的 rebase/merge、锁定 worktree：需要 `force`
-  - 未合并分支：需要 `force`（祖先已合并或 patch 等价合并则无需）
-- **冲突不自动吞掉**：rebase/merge 冲突时保留现场并返回冲突文件，界面提供「中止，恢复原状」。
-- 不自动删除远端分支；推送使用普通 push，不强制覆盖远端。
-- 主分支合并只允许在检出主干的**干净**工作区执行，避免污染工作目录。
-- 子模块会被忽略，避免把子模块误当成独立项目。
+详细文档在 [`docs/`](docs/)：
 
-## 数据模型与目录
+| 文档 | 内容 |
+| --- | --- |
+| [架构与目录结构](docs/architecture.md) | 目录总览、后端分层、请求流、状态与并发 |
+| [HTTP 接口](docs/api.md) | 端点、请求体、状态码、操作错误码 |
+| [数据模型与关系判定](docs/data-model.md) | `data/store.json` 结构、主干 / 已合并 / 已落地 / 会话关联规则 |
+| [安全设计](docs/safety.md) | 网络暴露、git 操作保护、会话只读访问 |
+| [决策记录（ADR）](docs/adr/) | 零依赖无构建、`site/` 经 Actions 发布、git 为唯一事实源、前端模块化计划 |
+| [AGENTS.md](AGENTS.md) | 与 AI 代理的协作协议 |
 
-```
-server.mjs              HTTP 服务、扫描调度、状态缓存、API
-src/
-  git.mjs               git 调用封装、porcelain 解析、远端 URL 处理
-  scanner.mjs           仓库发现、worktree/分支关系、脏状态、冲突与 squash 合并检测
-  operations.mjs        受保护的 git 操作（rebase/merge/cleanup/abort/fetch/delivery）
-  sessions.mjs          读取 Claude Code / Codex / Orca / JoyCode 会话元数据并关联 worktree
-  store.mjs             配置与交付记录持久化（原子写）
-  picker.mjs            系统原生文件夹选择器（扫描根目录）
-public/
-  index.html            单页应用入口
-  app.js                状态、渲染、交互、弹窗
-  styles.css            视觉与响应式布局
-test/                   26 个后端测试（仓库发现、会话关联、squash 检测、rebase/merge/cleanup/冲突/交付推送、文件夹选择器、存储默认值）
-scripts/demo.mjs        生成演示仓库、交付记录与假会话数据
-scripts/start-demo.mjs  使用 demo 数据与会话目录启动控制台
-```
-
-关系判断规则：
-
-- 主干基准：优先手动指定的 base override，其次 `origin/HEAD`，其次本地 `main`/`master`，再退回主工作区当前分支。
-- 已合并：分支 tip 是主干的祖先（`ahead = 0`）。
-- 已合入（squash）：对工作区/已记录交付的分支执行 `git cherry`，所有提交均为 patch 等价时视为已合入；该检测有数量上限，避免大仓库扫描过慢。
-- 工作区关联分支：普通情况用 worktree 的 `branch`；rebase 冲突期间 HEAD 会 detached，此时从 `.git/rebase-merge/head-name` 取回正在 rebase 的分支，保持任务关系不丢。
-- 会话关联 worktree：按会话 cwd 匹配最长的 worktree 路径；若 cwd 命中主工作区但会话记录了另一个分支（Codex 常见），切换到该分支所在的 worktree；否则按远端 URL + 分支兜底。Codex 和 JoyCode 子会话会带着父线程 ID 挂到 worktree，并在详情抽屉中单独展示（主会话优先）；Claude Code 嵌套 subagent 仍只计数。
-
-## HTTP API 摘要
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/api/state` | 当前配置、项目/分支/worktree/会话状态、扫描进度、历史记录；首次会启动后台扫描 |
-| POST | `/api/scan` | 触发重新扫描（非阻塞，通过 `/api/state` 轮询进度） |
-| POST | `/api/config` | 保存 `roots` / `maxDepth` / `sessionSources` 并重新扫描 |
-| POST | `/api/pick-directory` | 打开系统原生文件夹选择器，返回 `{ canceled, path }`；同一时间只允许打开一个 |
-| POST | `/api/actions` | `rebase` / `merge` / `cleanup` / `abort` / `fetch` / `setBase` / `delivery.set` / `delivery.push` |
-| POST | `/api/open-session` | 打开会话线程（`agent` 默认为 `codex`，也支持 `joycode`）；带 `childThreadId` 时先打开主会话线程再打开子会话线程 |
-| GET | `/api/health` | 健康检查 |
-
-扫描进行中 `/api/actions` 会返回 409，避免与扫描竞态。
+宣传页源码在 [`site/`](site/)，由 GitHub Actions 发布到 <https://dukegod.github.io/worktree-atlas/>。
 
 ## 测试
 
@@ -142,7 +98,7 @@ scripts/start-demo.mjs  使用 demo 数据与会话目录启动控制台
 npm test
 ```
 
-覆盖：自动发现与 worktree 关系、Claude Code / Codex / Orca / JoyCode 会话解析与 worktree 关联（含 Codex cwd 分支回退、Orca-Codex 合并、subagent 计数与挂载、失效分支的 orphan 会话）、会话来源开关、squash 合并检测、未合并/已合并/失效 worktree 清理、主工作区与主干保护、rebase 成功与冲突中止、merge 成功与 dirty 拦截、交付记录校验、本地 bare remote 推送、rebase 冲突期分支关联、原生文件夹选择器。
+覆盖：自动发现与 worktree 关系、Claude Code / Codex / Orca / JoyCode 会话解析与 worktree 关联（含 Codex cwd 分支回退、Orca-Codex 合并、subagent 计数与挂载、失效分支的 orphan 会话）、会话来源开关、squash 合并检测、未合并/已合并/失效 worktree 清理、主工作区与主干保护、rebase 成功与冲突中止、merge 成功与 dirty 拦截、交付记录校验、本地 bare remote 推送、rebase 冲突期分支关联、原生文件夹选择器、HTTP 冒烟测试（健康检查、状态、静态资源与越界保护、参数校验、配置持久化）。
 
 ## 当前边界与后续方向
 

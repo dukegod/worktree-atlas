@@ -10,8 +10,8 @@
   },
   "homepage": "https://dukegod.github.io/worktree-atlas/",
   "scripts": {
-    "start": "node server.mjs",
-    "dev": "node --watch server.mjs",
+    "start": "node src/server/index.mjs",
+    "dev": "node --watch src/server/index.mjs",
     "test": "node --test test/*.test.mjs",
     "demo": "node scripts/demo.mjs",
     "start:demo": "node scripts/start-demo.mjs"
