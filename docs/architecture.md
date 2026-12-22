@@ -70,6 +70,10 @@ data/                         运行时数据（已被 .gitignore 忽略）
 ## 站点与文档
 
 - `site/`：宣传页，静态文件直接发布到 `https://dukegod.github.io/worktree-atlas/`，由 `.github/workflows/pages.yml` 在 `site/**` 变更时部署（见 [ADR 0002](adr/0002-pages-from-site-via-actions.md)）。
+  - `index.html` 是中文原文；英文在 `i18n.js`，通过 `data-i18n` / `data-i18n-attr` 键一一对应，缺键会回退中文并在控制台告警。
+  - 深色样式在 `site.css`（保持不动）；浅色主题覆盖与语言/主题切换控件在 `theme.css`；`site.js` 负责切换、截图标签、灯箱与复制。
+  - 语言与主题在 `<head>` 内先落定再首屏渲染，选择记在 `localStorage`（`atlas.lang` / `atlas.theme`），也支持 `?lang=en`。
+  - `test/site-i18n.test.mjs` 双向校验：标记与字典必须一一对应、英文不得含中文、行内标签结构必须与原文一致、页面上出现的中文必须都有键。
 - `docs/`：本目录。接口见 [api.md](api.md)，数据与关系判定见 [data-model.md](data-model.md)，安全约束见 [safety.md](safety.md)，决策记录在 [adr/](adr/)。
 
 ## 运行与测试
