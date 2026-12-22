@@ -124,7 +124,7 @@
 
         <div class="stats reveal">
           <div class="stat"><strong>3</strong><span>Agent 会话来源</span><small>Claude Code · Codex · Orca</small></div>
-          <div class="stat"><strong>15</strong><span>后端测试</span><small>覆盖冲突、清理、推送</small></div>
+          <div class="stat"><strong>4</strong><span>视图模式</span><small>关系 · 列表 · 看板 · 会话</small></div>
           <div class="stat"><strong>0</strong><span>运行时依赖</span><small>只用 Node.js 内置能力</small></div>
           <div class="stat"><strong>127.0.0.1</strong><span>默认只监听本机</span><small>不暴露到网络</small></div>
         </div>
@@ -176,8 +176,8 @@
             <div class="feature-ico ico-cyan">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="4" r="2" /><circle cx="6" cy="20" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 6v12M6 8c0-2 2-2 4-2h2c4 0 6 2 6 4v2" /></svg>
             </div>
-            <h3>关系视图</h3>
-            <p>「主干 → 工作区 / 分支 → 交付」三列呈现。一条连线对应一个 worktree 或分支，ahead / behind、dirty、进行中状态一目了然。</p>
+            <h3>四种视图</h3>
+            <p>关系图、列表、看板、会话随时切换并记住选择；标题旁的统计卡片可点击筛选下方内容，支持深色 / 浅色主题。</p>
           </article>
           <article class="feature-card reveal">
             <div class="feature-ico ico-violet">
@@ -318,7 +318,7 @@
               <button class="copy-btn" type="button" data-copy="npm start" aria-label="复制启动命令">复制</button>
             </div>
             <pre><code><span class="prompt">$</span> npm start
-<span class="comment"># 默认扫描主目录，可在右上角「扫描设置」调整根目录与深度</span></code></pre>
+<span class="comment"># 首次启动会提示选择扫描目录，之后可在右上角「扫描设置」调整根目录与深度</span></code></pre>
             <p class="code-note">扫描根目录、最大深度、会话来源都可以在界面里随时修改并重新扫描。</p>
           </div>
         </div>
@@ -387,17 +387,18 @@
           <div class="section-head reveal">
             <span class="section-tag">结构一览</span>
             <h2>小而完整，读得懂源码。</h2>
-            <p>没有构建步骤、没有第三方依赖：一个 HTTP 服务、几个职责清晰的模块、一个单页前端和 15 个后端测试。</p>
+            <p>没有构建步骤、没有第三方依赖：一个 HTTP 服务、几个职责清晰的模块、一个单页前端，核心链路都有测试覆盖。</p>
           </div>
           <div class="arch-tree reveal">
-            <div class="tree-row"><code>server.mjs</code><span>HTTP 服务、扫描调度、状态缓存、API</span></div>
+            <div class="tree-row"><code>src/server/</code><span>HTTP 服务、路由、静态资源、扫描调度与状态</span></div>
             <div class="tree-row"><code>src/git.mjs</code><span>git 调用封装、porcelain 解析、远端 URL 处理</span></div>
             <div class="tree-row"><code>src/scanner.mjs</code><span>仓库发现、worktree/分支关系、脏状态与 squash 检测</span></div>
             <div class="tree-row"><code>src/operations.mjs</code><span>受保护的 rebase / merge / cleanup / abort / fetch / delivery</span></div>
             <div class="tree-row"><code>src/sessions.mjs</code><span>读取 Claude Code / Codex / Orca 会话元数据并关联 worktree</span></div>
             <div class="tree-row"><code>src/store.mjs</code><span>配置与交付记录持久化（原子写）</span></div>
-            <div class="tree-row"><code>public/</code><span>单页应用：index.html · app.js · styles.css</span></div>
-            <div class="tree-row"><code>test/</code><span>仓库发现、会话关联、squash 检测、冲突处理、推送等测试</span></div>
+            <div class="tree-row"><code>src/picker.mjs</code><span>系统目录选择器（扫描根目录）</span></div>
+            <div class="tree-row"><code>web/</code><span>本地控制台单页应用：index.html · app.js · styles.css</span></div>
+            <div class="tree-row"><code>test/</code><span>仓库发现、会话关联、squash 检测、冲突处理、推送、HTTP 冒烟等测试</span></div>
             <div class="tree-row"><code>scripts/</code><span>内置 demo 数据生成与启动脚本</span></div>
           </div>
         </div>
