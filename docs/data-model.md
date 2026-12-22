@@ -11,7 +11,7 @@
     "roots": [],                    // 扫描根目录（绝对路径）；为空表示尚未配置
     "maxDepth": 6,                  // 扫描深度 1–12
     "baseOverrides": {},            // { [repoId]: "ref" }，手动指定主干关系基准
-    "sessionSources": { "claude": true, "codex": true, "orca": true }
+    "sessionSources": { "claude": true, "codex": true, "orca": true, "joycode": true }
   },
   "deliveries": {},                 // { [repoId]: { [branchName]: { status, mrUrl, note, updatedAt } } }
   "history": []                     // 最近 100 条操作日志
@@ -54,7 +54,7 @@ worktree 关键字段：`path`、`branch`、`taskBranch`、`dirty` 等状态、`
 - cwd 命中主工作区但会话记录了另一个分支（Codex 常见）时，改挂到检出该分支的 worktree。
 - 仍无法匹配时退回「远端 URL + 分支」。
 - 分支已删除的会话进入「未分配会话」面板。
-- Codex 子会话保留父线程 id，在详情抽屉中单独展示（主会话在前）；Claude Code 的嵌套子代理只计数。
+- Codex 和 JoyCode 子会话保留父线程 ID，在详情抽屉中单独展示（主会话在前）。Claude Code 的嵌套子代理只计数。
 - Orca 中关联到 Codex 线程的会话与该 Codex 会话合并为一条「Orca · Codex」，避免重复。
 
 **最近提交**：对「`ahead > 0` 或有 worktree 检出」的分支取 `git log <baseRef>..<branch> -n 8`，同样最多 40 个分支。

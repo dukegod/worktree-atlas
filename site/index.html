@@ -164,7 +164,7 @@
         </div>
 
         <div class="stats reveal">
-          <div class="stat"><strong>3</strong><span data-i18n="stats.sessions.label">Agent 会话来源</span><small>Claude Code · Codex · Orca</small></div>
+          <div class="stat"><strong>4</strong><span data-i18n="stats.sessions.label">Agent 会话来源</span><small>Claude Code · Codex · Orca · JoyCode</small></div>
           <div class="stat"><strong>4</strong><span data-i18n="stats.views.label">视图模式</span><small data-i18n="stats.views.note">关系 · 列表 · 看板 · 会话</small></div>
           <div class="stat"><strong>0</strong><span data-i18n="stats.deps.label">运行时依赖</span><small data-i18n="stats.deps.note">只用 Node.js 内置能力</small></div>
           <div class="stat"><strong>127.0.0.1</strong><span data-i18n="stats.local.label">默认只监听本机</span><small data-i18n="stats.local.note">不暴露到网络</small></div>
@@ -225,7 +225,7 @@
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" /><path d="M8 9h8M8 13h5" /></svg>
             </div>
             <h3 data-i18n="features.sessions.title">Agent 会话关联</h3>
-            <p data-i18n="features.sessions.body">读取 Claude Code、Codex、Orca 的会话元数据，把任务标题、Agent 类型与活跃时间挂到对应 worktree；只读、可逐个关闭。</p>
+            <p data-i18n="features.sessions.body">读取 Claude Code、Codex、Orca 和 JoyCode 的会话元数据，把任务标题、Agent 类型与活跃时间挂到对应 worktree；只读、可逐个关闭。</p>
           </article>
           <article class="feature-card reveal">
             <div class="feature-ico ico-green">
@@ -435,7 +435,7 @@
             <div class="tree-row"><code>src/git.mjs</code><span data-i18n="arch.row2">git 调用封装、porcelain 解析、远端 URL 处理</span></div>
             <div class="tree-row"><code>src/scanner.mjs</code><span data-i18n="arch.row3">仓库发现、worktree/分支关系、脏状态与 squash 检测</span></div>
             <div class="tree-row"><code>src/operations.mjs</code><span data-i18n="arch.row4">受保护的 rebase / merge / cleanup / abort / fetch / delivery</span></div>
-            <div class="tree-row"><code>src/sessions.mjs</code><span data-i18n="arch.row5">读取 Claude Code / Codex / Orca 会话元数据并关联 worktree</span></div>
+            <div class="tree-row"><code>src/sessions.mjs</code><span data-i18n="arch.row5">读取 Claude Code / Codex / Orca / JoyCode 会话元数据并关联 worktree</span></div>
             <div class="tree-row"><code>src/store.mjs</code><span data-i18n="arch.row6">配置与交付记录持久化（原子写）</span></div>
             <div class="tree-row"><code>src/picker.mjs</code><span data-i18n="arch.row7">系统目录选择器（扫描根目录）</span></div>
             <div class="tree-row"><code>web/</code><span data-i18n="arch.row8">本地控制台单页应用：index.html · app.js · styles.css</span></div>

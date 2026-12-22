@@ -24,8 +24,8 @@ Worktree Atlas 会真的改动本机仓库，所以每一步都按「先检查�
 ## 数据与会话
 
 - **git 是唯一事实源**：`data/store.json` 只保存扫描配置、交付记录与操作日志，不保存仓库/分支状态；状态每次从 git 读取。
-- **会话只读且可关闭**：只读取 Claude Code / Codex / Orca 会话元数据（cwd、分支、标题、时间），不修改会话文件、不上传任何内容；每个来源可在设置里单独关闭。
-- **会话跳转受限**：`/api/open-session` 只接受通过校验的线程 id，并且只通过系统 URL 处理器打开固定的 `codex://threads/<id>`，不做 shell 插值。
+- **会话只读且可关闭**。只读取 Claude Code / Codex / Orca / JoyCode 会话元数据（cwd、分支、标题、时间）。会话文件不会被修改或上传，每个来源可在设置里单独关闭。
+- **会话跳转受限**。`/api/open-session` 按来源校验并编码线程 ID，通过系统 URL 处理器打开固定的 `codex://threads/<id>` 或 `joycode-cli://threads/<id>`，不做 shell 插值。
 - **演示数据隔离**：`npm run demo` / `npm run start:demo` 只写入 `.demo/`，通过 `ATLAS_DATA_DIR` 与会话目录环境变量生效，不触碰真实仓库与会话。
 
 ## 目录选择器

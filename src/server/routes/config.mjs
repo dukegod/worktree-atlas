@@ -14,7 +14,7 @@ export async function saveConfig(req, res, { atlas }) {
     await atlas.save();
   }
   if (body.sessionSources && typeof body.sessionSources === 'object') {
-    for (const key of ['claude', 'codex', 'orca']) {
+    for (const key of Object.keys(atlas.store.config.sessionSources)) {
       if (typeof body.sessionSources[key] === 'boolean') {
         atlas.store.config.sessionSources[key] = body.sessionSources[key];
       }

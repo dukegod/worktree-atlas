@@ -77,7 +77,7 @@ window.ATLAS_SITE_I18N = {
       'Switch between graph, list, board and sessions at any time — the choice is remembered; click a stats card next to the title to filter the content below, with dark and light themes.',
     'features.sessions.title': 'Agent session linking',
     'features.sessions.body':
-      'Reads session metadata from Claude Code, Codex and Orca and attaches task titles, agent types and activity times to the matching worktree; read-only, and each source can be turned off.',
+      'Reads session metadata from Claude Code, Codex, Orca and JoyCode and attaches task titles, agent types and activity times to the matching worktree; read-only, and each source can be turned off.',
     'features.safety.title': 'Safe operations',
     'features.safety.body':
       'Rebase, <code>merge --no-ff</code>, cleanup, abort and fetch remotes. Cleanup runs a full preflight first; the main worktree and the base branch are refused outright.',
@@ -190,7 +190,7 @@ window.ATLAS_SITE_I18N = {
     'arch.row2': 'git invocation wrapper, porcelain parsing, remote URL handling',
     'arch.row3': 'repository discovery, worktree/branch relations, dirty state and squash detection',
     'arch.row4': 'guarded rebase / merge / cleanup / abort / fetch / delivery',
-    'arch.row5': 'reads Claude Code / Codex / Orca session metadata and links worktrees',
+    'arch.row5': 'reads Claude Code / Codex / Orca / JoyCode session metadata and links worktrees',
     'arch.row6': 'configuration and delivery record persistence (atomic writes)',
     'arch.row7': 'native folder picker for scan roots',
     'arch.row8': 'local console single-page app: index.html · app.js · styles.css',

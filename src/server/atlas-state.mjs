@@ -97,11 +97,11 @@ export async function createAtlas({ storeFile, server }) {
         await attachSessions(cache.data.repos, loaded.sessions);
       } catch (error) {
         cache.sessions = [];
-        cache.sessionSources = {
-          claude: { enabled: store.config.sessionSources?.claude !== false, loaded: 0, error: null },
-          codex: { enabled: store.config.sessionSources?.codex !== false, loaded: 0, error: null },
-          orca: { enabled: store.config.sessionSources?.orca !== false, loaded: 0, error: null },
-        };
+        cache.sessionSources = Object.fromEntries(
+          Object.entries(store.config.sessionSources).map(([key, enabled]) => [
+            key, { enabled, loaded: 0, error: null },
+          ]),
+        );
         cache.sessionLoadError = error?.message || String(error);
       }
       recomputeSessionInfo();

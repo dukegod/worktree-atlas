@@ -19,7 +19,7 @@
 | POST | `/api/config` | 保存 `roots` / `maxDepth` / `sessionSources` 并在有扫描根时重新扫描 |
 | POST | `/api/pick-directory` | 打开系统目录选择器，返回 `{ ok, canceled, path }`；同一时刻只允许一个选择器 |
 | POST | `/api/actions` | 执行受保护的 git 操作，见下 |
-| POST | `/api/open-session` | 打开 Codex 会话线程 |
+| POST | `/api/open-session` | 打开 Codex 或 JoyCode 会话线程 |
 
 ## GET /api/state
 
@@ -42,7 +42,7 @@
 | --- | --- |
 | `roots` | 字符串数组；去重、解析为绝对路径；每个路径必须存在且是目录；空数组返回 400 |
 | `maxDepth` | 1–12 的整数，越界返回 400 |
-| `sessionSources` | `{ claude, codex, orca }`，只接受布尔值 |
+| `sessionSources` | `{ claude, codex, orca, joycode }`，只接受布尔值 |
 
 ## POST /api/actions
 
@@ -77,7 +77,14 @@
 
 ## POST /api/open-session
 
-`threadId` 必须匹配 `^[A-Za-z0-9._-]{4,128}$`；带 `childThreadId` 时先打开主线程，间隔 800 ms 后打开子线程。只通过系统 URL 处理器打开固定的 `codex://threads/<id>`，不拼接 shell 命令。
+`agent` 默认为 `codex`，也可传 `joycode`。不支持的来源或无效的线程 ID 返回 400。主线程和子线程的 ID 使用对应来源的校验规则。
+
+| `agent` | 线程 ID 规则 | 打开的 URL |
+| --- | --- | --- |
+| `codex` | `^[A-Za-z0-9._-]{4,128}$` | `codex://threads/<id>` |
+| `joycode` | `^[a-z0-9][a-z0-9._:-]{0,255}$`（不区分大小写） | `joycode-cli://threads/<id>` |
+
+带 `childThreadId` 时先打开主线程，间隔 800 ms 后打开子线程。
 
 ## 静态资源
 

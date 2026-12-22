@@ -1856,6 +1856,12 @@ a:hover {
   background: rgba(167, 139, 250, 0.1);
 }
 
+.agent-joycode {
+  color: var(--ink-accent);
+  border-color: rgba(91, 157, 255, 0.36);
+  background: var(--accent-soft);
+}
+
 .agent-unknown {
   color: var(--text-faint);
 }

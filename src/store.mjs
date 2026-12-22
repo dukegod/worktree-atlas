@@ -12,6 +12,7 @@ export function defaultStore() {
         claude: true,
         codex: true,
         orca: true,
+        joycode: true,
       },
     },
     deliveries: {},
@@ -34,11 +35,9 @@ function normalizeLoaded(raw) {
         data.config?.baseOverrides && typeof data.config.baseOverrides === 'object'
           ? data.config.baseOverrides
           : {},
-      sessionSources: {
-        claude: data.config?.sessionSources?.claude !== false,
-        codex: data.config?.sessionSources?.codex !== false,
-        orca: data.config?.sessionSources?.orca !== false,
-      },
+      sessionSources: Object.fromEntries(
+        Object.keys(base.config.sessionSources).map((key) => [key, data.config?.sessionSources?.[key] !== false]),
+      ),
     },
     deliveries:
       data.deliveries && typeof data.deliveries === 'object' && !Array.isArray(data.deliveries)
